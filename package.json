@@ -1,0 +1,16 @@
+{
+  "name": "finance-dashboard",
+  "private": true,
+  "description": "Personal Finance Dashboard - monorepo (Angular web + NestJS api)",
+  "scripts": {
+    "install:all": "npm --prefix apps/api install && npm --prefix apps/web install",
+    "dev:api": "npm --prefix apps/api run start:dev",
+    "dev:web": "npm --prefix apps/web start",
+    "db:up": "docker compose up -d postgres",
+    "up": "docker compose up --build",
+    "down": "docker compose down",
+    "migrate": "npm --prefix apps/api run prisma:migrate",
+    "migrate:deploy": "npm --prefix apps/api run prisma:deploy",
+    "generate": "npm --prefix apps/api run prisma:generate"
+  }
+}

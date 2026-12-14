@@ -1,0 +1,348 @@
+// Personal Finance Dashboard - Prisma schema
+// Money is stored as BigInt in the smallest currency unit, columns suffixed _minor.
+// Investment units use Decimal(20,6). All timestamps are timestamptz (UTC).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums ----------
+
+enum AccountType {
+  bank
+  cash
+  ewallet
+  credit_card
+  investment
+}
+
+enum CategoryType {
+  income
+  expense
+}
+
+enum TransactionType {
+  income
+  expense
+  transfer
+}
+
+enum Frequency {
+  daily
+  weekly
+  monthly
+  yearly
+}
+
+enum AssetType {
+  stock
+  mutual_fund
+}
+
+enum InvestmentTxType {
+  buy
+  sell
+  dividend
+  fee
+}
+
+enum PriceSource {
+  manual
+  api
+}
+
+// ---------- Auth / users ----------
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String?  @map("display_name")
+  baseCurrency String   @default("IDR") @map("base_currency") @db.Char(3)
+  timezone     String   @default("Asia/Jakarta")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  refreshTokens           RefreshToken[]
+  accounts                Account[]
+  categories              Category[]
+  transactions            Transaction[]
+  recurringRules          RecurringRule[]
+  budgets                 Budget[]
+  goals                   Goal[]
+  assets                  Asset[]
+  investmentTransactions  InvestmentTransaction[]
+  exchangeRates           ExchangeRate[]
+  subscriptions           Subscription[]
+  attachments             Attachment[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+// ---------- Money tracking ----------
+
+model Account {
+  id                  String      @id @default(uuid()) @db.Uuid
+  userId              String      @map("user_id") @db.Uuid
+  name                String
+  type                AccountType
+  logoKey             String?     @map("logo_key")
+  currency            String      @default("IDR") @db.Char(3)
+  openingBalanceMinor BigInt      @default(0) @map("opening_balance_minor")
+  isArchived          Boolean     @default(false) @map("is_archived")
+  deletedAt           DateTime?   @map("deleted_at") @db.Timestamptz
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactionsFrom Transaction[] @relation("AccountFrom")
+  transactionsTo   Transaction[] @relation("AccountTo")
+  recurringFrom    RecurringRule[] @relation("RecurringFrom")
+  recurringTo      RecurringRule[] @relation("RecurringTo")
+  goals            Goal[]
+  investmentTxs    InvestmentTransaction[]
+  subscriptions    Subscription[]
+
+  @@index([userId, isArchived])
+  @@map("accounts")
+}
+
+model Category {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  name      String
+  type      CategoryType
+  icon      String?
+  color     String?
+  parentId  String?      @map("parent_id") @db.Uuid
+  isDefault Boolean      @default(false) @map("is_default")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryTree")
+
+  transactions Transaction[]
+  budgets      Budget[]
+  recurring    RecurringRule[]
+  subscriptions Subscription[]
+
+  @@unique([userId, name, type])
+  @@map("categories")
+}
+
+model Transaction {
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  type            TransactionType
+  accountId       String          @map("account_id") @db.Uuid
+  toAccountId     String?         @map("to_account_id") @db.Uuid
+  categoryId      String?         @map("category_id") @db.Uuid
+  amountMinor     BigInt          @map("amount_minor")
+  occurredOn      DateTime        @map("occurred_on") @db.Date
+  note            String?
+  tags            String[]        @default([])
+  recurringRuleId String?         @map("recurring_rule_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account       Account        @relation("AccountFrom", fields: [accountId], references: [id])
+  toAccount     Account?       @relation("AccountTo", fields: [toAccountId], references: [id])
+  category      Category?      @relation(fields: [categoryId], references: [id])
+  recurringRule RecurringRule? @relation(fields: [recurringRuleId], references: [id])
+  attachments   Attachment[]
+
+  @@index([userId, occurredOn])
+  @@index([userId, categoryId])
+  @@index([userId, accountId])
+  @@map("transactions")
+}
+
+// ---------- Phase 6: receipts / attachments ----------
+
+model Attachment {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  transactionId String?  @map("transaction_id") @db.Uuid
+  filename      String
+  mimeType      String   @map("mime_type")
+  sizeBytes     Int      @map("size_bytes")
+  data          Bytes
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, transactionId])
+  @@map("attachments")
+}
+
+model RecurringRule {
+  id                    String          @id @default(uuid()) @db.Uuid
+  userId                String          @map("user_id") @db.Uuid
+  templateType          TransactionType @map("template_type")
+  templateAccountId     String          @map("template_account_id") @db.Uuid
+  templateToAccountId   String?         @map("template_to_account_id") @db.Uuid
+  templateCategoryId    String?         @map("template_category_id") @db.Uuid
+  templateAmountMinor   BigInt          @map("template_amount_minor")
+  templateNote          String?         @map("template_note")
+  frequency             Frequency
+  interval              Int             @default(1)
+  startDate             DateTime        @map("start_date") @db.Date
+  endDate               DateTime?       @map("end_date") @db.Date
+  nextRunOn             DateTime        @map("next_run_on") @db.Date
+  isActive              Boolean         @default(true) @map("is_active")
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account      Account       @relation("RecurringFrom", fields: [templateAccountId], references: [id])
+  toAccount    Account?      @relation("RecurringTo", fields: [templateToAccountId], references: [id])
+  category     Category?     @relation(fields: [templateCategoryId], references: [id])
+  transactions Transaction[]
+
+  @@index([userId, isActive, nextRunOn])
+  @@map("recurring_rules")
+}
+
+model Budget {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  month      DateTime @db.Date
+  limitMinor BigInt   @map("limit_minor")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId, month])
+  @@map("budgets")
+}
+
+model Goal {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  name            String
+  targetMinor     BigInt    @map("target_minor")
+  targetDate      DateTime? @map("target_date") @db.Date
+  linkedAccountId String?   @map("linked_account_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkedAccount Account? @relation(fields: [linkedAccountId], references: [id])
+
+  @@map("goals")
+}
+
+// ---------- Investments (Phase 3) ----------
+
+model Asset {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  type         AssetType
+  name         String
+  tickerOrCode String?   @map("ticker_or_code")
+  currency     String    @default("IDR") @db.Char(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user          User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prices        AssetPrice[]
+  transactions  InvestmentTransaction[]
+
+  @@index([userId])
+  @@map("assets")
+}
+
+model AssetPrice {
+  id         String      @id @default(uuid()) @db.Uuid
+  assetId    String      @map("asset_id") @db.Uuid
+  priceMinor BigInt      @map("price_minor")
+  pricedOn   DateTime    @map("priced_on") @db.Date
+  source     PriceSource @default(manual)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, pricedOn])
+  @@map("asset_prices")
+}
+
+model InvestmentTransaction {
+  id               String          @id @default(uuid()) @db.Uuid
+  userId           String          @map("user_id") @db.Uuid
+  assetId          String          @map("asset_id") @db.Uuid
+  type             InvestmentTxType
+  units            Decimal         @db.Decimal(20, 6)
+  pricePerUnit     Decimal         @map("price_per_unit") @db.Decimal(20, 6)
+  amountMinor      BigInt          @map("amount_minor")
+  feeMinor         BigInt          @default(0) @map("fee_minor")
+  occurredOn       DateTime        @map("occurred_on") @db.Date
+  fundingAccountId String?         @map("funding_account_id") @db.Uuid
+
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset          Asset   @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  fundingAccount Account? @relation(fields: [fundingAccountId], references: [id])
+
+  @@index([userId, occurredOn])
+  @@index([assetId])
+  @@map("investment_transactions")
+}
+
+// ---------- Phase 5: currencies and subscriptions ----------
+
+model ExchangeRate {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  currency  String   @db.Char(3)
+  rate      Decimal  @db.Decimal(20, 10)
+  asOf      DateTime @map("as_of") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, currency, asOf])
+  @@index([userId, currency])
+  @@map("exchange_rates")
+}
+
+model Subscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  name          String
+  amountMinor   BigInt    @map("amount_minor")
+  currency      String    @default("IDR") @db.Char(3)
+  accountId     String?   @map("account_id") @db.Uuid
+  categoryId    String?   @map("category_id") @db.Uuid
+  frequency     Frequency @default(monthly)
+  interval      Int       @default(1)
+  nextPaymentOn DateTime  @map("next_payment_on") @db.Date
+  reminderDays  Int       @default(3) @map("reminder_days")
+  isActive      Boolean   @default(true) @map("is_active")
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account  Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isActive, nextPaymentOn])
+  @@map("subscriptions")
+}

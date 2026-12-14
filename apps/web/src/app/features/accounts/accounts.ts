@@ -1,0 +1,421 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { AccountsApi } from '../../core/api/accounts.api';
+import { Account, AccountType } from '../../core/api/api.models';
+import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import {
+  ACCOUNT_BRANDS,
+  AccountBrand,
+  accountBrand,
+  accountInitials,
+} from '../../shared/account-brand';
+
+@Component({
+  selector: 'app-accounts',
+  imports: [
+    FormsModule,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+    CurrencyMinorPipe,
+  ],
+  template: `
+    <div class="page">
+      <mat-card>
+        <mat-card-header>
+          <mat-card-title>Add account</mat-card-title>
+          <mat-card-subtitle>Pick a provider logo or leave it plain</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <form class="row" (ngSubmit)="create()">
+            <div class="logo-picker">
+              @for (brand of brands; track brand.key) {
+                <button
+                  type="button"
+                  class="pick"
+                  [class.selected]="form.logoKey === brand.key"
+                  [style.--brand]="brand.color"
+                  (click)="pick(brand)"
+                  [attr.aria-label]="'Use ' + brand.name + ' logo'"
+                >
+                  <span class="pick-logo"><img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" /></span>
+                  <span class="pick-name">{{ brand.short }}</span>
+                </button>
+              }
+              <button
+                type="button"
+                class="pick"
+                [class.selected]="form.logoKey === ''"
+                (click)="clearPick()"
+                aria-label="No logo"
+              >
+                <span class="pick-logo no-logo"><mat-icon>block</mat-icon></span>
+                <span class="pick-name">None</span>
+              </button>
+            </div>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Name</mat-label>
+              <input matInput name="name" [(ngModel)]="form.name" (ngModelChange)="onNameChange($event)" required />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Type</mat-label>
+              <mat-select name="type" [(ngModel)]="form.type">
+                @for (type of types; track type) {
+                  <mat-option [value]="type">{{ label(type) }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Opening balance (IDR)</mat-label>
+              <input
+                matInput
+                name="opening"
+                type="number"
+                [(ngModel)]="form.opening"
+              />
+            </mat-form-field>
+
+            <button mat-flat-button type="submit" [disabled]="!form.name || busy()">
+              <mat-icon>add</mat-icon>
+              Add
+            </button>
+          </form>
+          @if (error()) {
+            <p class="error">{{ error() }}</p>
+          }
+        </mat-card-content>
+      </mat-card>
+
+      <div class="grid">
+        @for (account of accounts(); track account.id) {
+          <mat-card>
+            <mat-card-content>
+              <div class="head">
+                <span
+                  class="acc-logo"
+                  [style.--brand]="brandOf(account)?.color || 'var(--fd-line-strong)'"
+                >
+                  @if (brandOf(account); as brand) {
+                    <img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" />
+                  } @else {
+                    {{ initials(account.name) }}
+                  }
+                </span>
+                <div>
+                  <span class="type">{{ label(account.type) }}</span>
+                  <h3>{{ account.name }}</h3>
+                </div>
+                <button
+                  mat-icon-button
+                  aria-label="Delete account"
+                  (click)="remove(account)"
+                >
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </div>
+              <strong
+                class="balance"
+                [class.negative]="balance(account) < 0"
+                >{{ account.balanceMinor | currencyMinor: account.currency }}</strong
+              >
+              <span class="opening"
+                >Opening
+                {{ account.openingBalanceMinor | currencyMinor: account.currency }}</span
+              >
+            </mat-card-content>
+          </mat-card>
+        } @empty {
+          <mat-card>
+            <mat-card-content>
+              <p>No accounts yet. Add your first one above.</p>
+            </mat-card-content>
+          </mat-card>
+        }
+      </div>
+    </div>
+  `,
+  styles: [
+    `
+      .page {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: center;
+      }
+      .row mat-form-field {
+        flex: 1 1 180px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 1rem;
+      }
+      .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+      }
+      .head h3 {
+        margin: 0.15rem 0 0.75rem;
+      }
+      .type {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mat-sys-on-surface-variant);
+      }
+      .balance {
+        display: block;
+        font-size: 1.35rem;
+      }
+      .balance.negative {
+        color: var(--mat-sys-error);
+      }
+      .opening {
+        font-size: 0.8rem;
+        color: var(--mat-sys-on-surface-variant);
+      }
+      .error {
+        color: var(--mat-sys-error);
+        margin: 0.5rem 0 0;
+      }
+      .logo-picker {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+        gap: 0.5rem;
+        flex: 1 1 100%;
+        margin-bottom: 0.75rem;
+      }
+      .pick {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        padding: 8px 4px 6px;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 10px;
+        background: transparent;
+        color: var(--mat-sys-on-surface-variant);
+        font: inherit;
+        cursor: pointer;
+      }
+      .pick:hover {
+        border-color: var(--mat-sys-outline);
+      }
+      .pick.selected {
+        border-color: var(--brand, var(--mat-sys-primary));
+        background: color-mix(in srgb, var(--brand, var(--mat-sys-primary)) 8%, transparent);
+      }
+      .pick-logo {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: #f4f1e8;
+      }
+      .pick-logo img {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+      }
+      .pick-logo.no-logo {
+        color: var(--mat-sys-on-surface-variant);
+      }
+      .pick-name {
+        max-width: 100%;
+        font-size: 0.62rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .acc-logo {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 12px;
+        background: #f4f1e8;
+        color: var(--brand, var(--mat-sys-on-surface-variant));
+        font-family: var(--fd-font-display, inherit);
+        font-size: 0.82rem;
+        font-weight: 700;
+      }
+      .acc-logo img {
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
+      }
+      .head > div {
+        min-width: 0;
+      }
+      @media (max-width: 640px) {
+        .row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0.6rem;
+        }
+        .row mat-form-field {
+          flex: initial;
+          width: 100%;
+        }
+        .row .mat-mdc-button-base {
+          width: 100%;
+        }
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0.75rem;
+        }
+        .head {
+          align-items: flex-start;
+        }
+        .head .mat-mdc-icon-button {
+          width: 38px;
+          height: 38px;
+          min-width: 38px;
+          min-height: 38px;
+          margin: -4px -6px 0 0;
+        }
+        .balance {
+          font-size: 1.5rem;
+          font-family: var(--fd-font-display);
+          font-variant-numeric: tabular-nums;
+          overflow-wrap: anywhere;
+        }
+        .logo-picker {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 6px;
+        }
+        .pick {
+          padding: 7px 2px 5px;
+        }
+        .pick-logo {
+          width: 30px;
+          height: 30px;
+        }
+        .pick-name {
+          font-size: 0.56rem;
+        }
+        .acc-logo {
+          width: 40px;
+          height: 40px;
+        }
+      }
+    `,
+  ],
+})
+export class Accounts {
+  private readonly api = inject(AccountsApi);
+
+  readonly accounts = signal<Account[]>([]);
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly brands = ACCOUNT_BRANDS;
+
+  readonly types: AccountType[] = [
+    'bank',
+    'cash',
+    'ewallet',
+    'credit_card',
+    'investment',
+  ];
+
+  form = { name: '', type: 'bank' as AccountType, logoKey: '' as string, opening: 0 };
+
+  constructor() {
+    this.load();
+  }
+
+  label(type: AccountType): string {
+    return type.replace('_', ' ');
+  }
+
+  balance(account: Account): number {
+    return Number(account.balanceMinor);
+  }
+
+  brandOf(account: Account): AccountBrand | null {
+    return account.logoKey
+      ? ACCOUNT_BRANDS.find((b) => b.key === account.logoKey) ?? accountBrand(account.name)
+      : accountBrand(account.name);
+  }
+
+  initials(name: string): string {
+    return accountInitials(name);
+  }
+
+  pick(brand: AccountBrand): void {
+    this.form.logoKey = brand.key;
+    if (!this.form.name.trim()) {
+      this.form.name = brand.name;
+    }
+  }
+
+  clearPick(): void {
+    this.form.logoKey = '';
+  }
+
+  onNameChange(name: string): void {
+    const brand = accountBrand(name);
+    if (brand && !this.form.logoKey) {
+      this.form.logoKey = brand.key;
+    }
+  }
+
+  load(): void {
+    this.api.list().subscribe((accounts) => this.accounts.set(accounts));
+  }
+
+  create(): void {
+    if (!this.form.name || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.api
+      .create({
+        name: this.form.name,
+        type: this.form.type,
+        logoKey: this.form.logoKey || undefined,
+        // IDR has no minor fraction, so rupiah input equals minor units.
+        openingBalanceMinor: Math.round(Number(this.form.opening) || 0),
+      })
+      .subscribe({
+        next: () => {
+          this.form = { name: '', type: 'bank', logoKey: '', opening: 0 };
+          this.busy.set(false);
+          this.load();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          this.error.set(err?.error?.message ?? 'Could not create the account.');
+        },
+      });
+  }
+
+  remove(account: Account): void {
+    if (!confirm(`Delete "${account.name}"? Its transactions are kept but hidden.`)) {
+      return;
+    }
+    this.api.remove(account.id).subscribe(() => this.load());
+  }
+}

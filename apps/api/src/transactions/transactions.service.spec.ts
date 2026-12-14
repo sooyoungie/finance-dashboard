@@ -1,0 +1,108 @@
+import { BadRequestException } from '@nestjs/common';
+import { TransactionsService } from './transactions.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateTransactionDto } from './dto/create-transaction.dto.js';
+
+function makeService() {
+  const prisma = {
+    account: { findFirst: vi.fn() },
+    category: { findFirst: vi.fn() },
+    transaction: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+  };
+  const service = new TransactionsService(prisma as unknown as PrismaService);
+  return { service, prisma };
+}
+
+const base = {
+  accountId: 'acc-1',
+  amountMinor: 25000,
+  occurredOn: '2026-12-13',
+};
+
+describe('TransactionsService.create validation', () => {
+  it('rejects a transfer without a destination account', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+
+    const dto = { ...base, type: 'transfer' } as CreateTransactionDto;
+
+    await expect(service.create('u1', dto)).rejects.toThrow(
+      'toAccountId is required for transfers',
+    );
+    expect(prisma.transaction.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a transfer to the same account', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+
+    const dto = {
+      ...base,
+      type: 'transfer',
+      toAccountId: 'acc-1',
+    } as CreateTransactionDto;
+
+    await expect(service.create('u1', dto)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('rejects a transfer that carries a category', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+
+    const dto = {
+      ...base,
+      type: 'transfer',
+      toAccountId: 'acc-2',
+      categoryId: 'cat-1',
+    } as CreateTransactionDto;
+
+    await expect(service.create('u1', dto)).rejects.toThrow(
+      'Transfers cannot have a category',
+    );
+  });
+
+  it('rejects an expense using an income category', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+    prisma.category.findFirst.mockResolvedValue({ id: 'cat-1', type: 'income' });
+
+    const dto = {
+      ...base,
+      type: 'expense',
+      categoryId: 'cat-1',
+    } as CreateTransactionDto;
+
+    await expect(service.create('u1', dto)).rejects.toThrow(
+      'Category type must be expense',
+    );
+  });
+
+  it('rejects an account that does not belong to the user', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue(null);
+
+    const dto = { ...base, type: 'income', categoryId: 'cat-1' } as CreateTransactionDto;
+
+    await expect(service.create('u1', dto)).rejects.toThrow('Account not found');
+  });
+
+  it('creates a transfer with the category cleared and amounts as bigint', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+    prisma.transaction.create.mockResolvedValue({ id: 'tx-1' });
+
+    await service.create('u1', {
+      ...base,
+      type: 'transfer',
+      toAccountId: 'acc-2',
+    } as CreateTransactionDto);
+
+    const data = prisma.transaction.create.mock.calls[0][0].data;
+    expect(data.amountMinor).toBe(25000n);
+    expect(data.categoryId).toBeNull();
+    expect(data.toAccountId).toBe('acc-2');
+    expect(data.userId).toBe('u1');
+  });
+});
