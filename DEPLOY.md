@@ -1,5 +1,22 @@
 # Vercel deployment guide
 
+## Status: deployed
+
+Everything in this guide has been executed. The live app is:
+
+| Piece | URL / value |
+|---|---|
+| Web app | https://finance-dashboard-web-teal.vercel.app |
+| API | https://finance-dashboard-api-zeta.vercel.app |
+| API health | https://finance-dashboard-api-zeta.vercel.app/api/v1/health |
+| Neon project | `spring-dew-37912210` (pooled endpoint, ap-southeast-1) |
+| Migrations | applied (`prisma migrate deploy`) |
+| Demo account | seeded (`demo@example.com` / `Demo1234!`) |
+
+Verified: login works from the live web app, CORS preflight returns the web
+origin with credentials, the cron endpoint returns 200 with the secret and 401
+without it, and account registration succeeds.
+
 ## Live deployment (current)
 
 | Piece | URL / value |

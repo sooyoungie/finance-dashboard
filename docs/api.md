@@ -1,4 +1,4 @@
-# API Contracts (Phases 0-1)
+# API Contracts
 
 Base URL: `/api/v1`. JSON only. Auth via `Authorization: Bearer <accessToken>` except where noted. The refresh token travels in an httpOnly cookie named `refresh_token`.
 
@@ -187,11 +187,16 @@ Projection = today's total balance plus `averageMonthlyNetMinor` compounded per 
 | GET | /currencies/rates | latest stored rate per currency (IDR always `1`) |
 | POST | /currencies/rates | `{ currency: "USD", rate: 16250.5, date: "2026-12-13" }` upserts by currency + date |
 | POST | /currencies/convert | `{ amount: 100000, from: "USD", to: "IDR" }` |
+| POST | /currencies/sync | fetch latest USD-based rates from frankfurter.dev and store them as IDR-per-unit; 60s in-process cache |
 
 Rates are quoted as IDR per one unit of the currency. Conversion goes `from -> IDR -> to` and rounds to whole minor units:
 ```json
 { "amount": 100000, "from": "USD", "to": "IDR", "convertedAmount": 1625050000 }
 ```
+`POST /currencies/sync` fetches the ECB reference rates via
+`https://api.frankfurter.dev/v2` for 31 currencies and upserts today's rate for
+each. Currencies Frankfurter does not quote (for example IDR itself) keep the
+last stored rate or a manual override.
 
 ## Subscriptions (Phase 5)
 
@@ -245,6 +250,13 @@ attachment not owned by the caller.
 | POST | /recurring/cron/run | no JWT; requires `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret` header). Returns `{ created: n }`. Fails closed with `401` when `CRON_SECRET` is unset or wrong. |
 
 | POST | /recurring/run | JWT required; runs only the caller's due rules |
+
+## Deployed instance
+
+The production API lives at
+`https://finance-dashboard-api-zeta.vercel.app/api/v1` with the same contracts.
+Swagger is disabled there (`NODE_ENV=production`); run locally and open
+`http://localhost:3000/docs`.
 
 ## Health
 

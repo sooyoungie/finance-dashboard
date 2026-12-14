@@ -39,8 +39,31 @@ Architecture decisions for the Personal Finance Dashboard. Each entry: the choic
 - Angular signals for state, small service-based store per feature.
 - Mobile-first, accessible, consistent loading/empty/error states.
 - Currency formatting through one shared pipe using `Intl.NumberFormat`.
+- **Custom "quiet ledger" design system** instead of default Material theming:
+  warm bone paper, deep pine, marigold accent, brick for negative money.
+  Bricolage Grotesque for display/money, Instrument Sans for body, tabular
+  numerals. Flat bordered cards with ledger tick rules, full dark-mode tokens.
+- **Bundled SVG logos, no runtime CDN** for banks/wallets (accounts) and
+  subscription services, with brand colors and an initials fallback for
+  unknown names.
+- **Live FX from frankfurter.dev** with a 60-second in-process cache and a
+  manual override for currencies the API does not cover.
 
 ## Open questions (to confirm with the owner)
 
 - Credit-card accounts: do we model "available credit" or just a negative balance? (Assumption: balance is negative when owed; `opening_balance_minor` can be negative.)
 - Investment price auto-fetch: left behind an interface, manual entry first.
+
+## Deployment (resolved)
+
+- **Vercel + Neon** for the hosted test app. The API ships as one CJS bundle
+  (`apps/api/dist/server.cjs`) produced by esbuild because NestJS 12's
+  dependencies are ESM-only and Vercel's CJS lambda loader rejects them;
+  `@fastify/static`, `@nestjs/microservices`, `@nestjs/websockets`, `argon2`
+  and `swagger-ui-dist` stay external.
+- Swagger is disabled when `NODE_ENV=production`: `swagger-ui-dist` resolves
+  assets at runtime with `createRequire`, which Vercel's file tracing does not
+  capture and the lambda crashes on boot.
+- Recurring rules run hourly through the root `vercel.json` cron hitting
+  `/recurring/cron/run`, protected by `CRON_SECRET` (fails closed). The local
+  in-process timer is harmless because rules advance by `nextRunOn`.
