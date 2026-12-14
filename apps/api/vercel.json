@@ -3,11 +3,11 @@
   "version": 2,
   "builds": [
     {
-      "src": "dist/main.mjs",
+      "src": "dist/server.cjs",
       "use": "@vercel/node"
     }
   ],
   "routes": [
-    { "src": "/(.*)", "dest": "/dist/main.mjs" }
+    { "src": "/(.*)", "dest": "/dist/server.cjs" }
   ]
 }

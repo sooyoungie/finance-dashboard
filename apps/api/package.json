@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "nest build && node -e \"require('fs').copyFileSync('dist/main.js','dist/main.mjs')\"",
+    "build": "nest build && node -e \"require('fs').copyFileSync('dist/main.js','dist/main.mjs')\" && esbuild dist/main.js --bundle --platform=node --format=cjs --outfile=dist/server.cjs --minify --external:@fastify/static --external:@nestjs/microservices --external:@nestjs/websockets --external:argon2 --external:swagger-ui-dist --banner:js=\"var __import_meta_shim={url:require('node:url').pathToFileURL(__filename).href};\" --define:import.meta=__import_meta_shim --log-level=warning",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
