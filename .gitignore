@@ -34,3 +34,6 @@ Thumbs.db
 
 # postgres data (docker volume is external, but just in case)
 pgdata/
+
+# stray npm cache
+.npm-cache-tmp/
