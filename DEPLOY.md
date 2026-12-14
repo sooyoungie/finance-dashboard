@@ -1,7 +1,48 @@
 # Vercel deployment guide
 
-Everything below is preparation only; nothing has been deployed. Follow the
-steps in order when you are ready.
+## Live deployment (current)
+
+| Piece | URL / value |
+|---|---|
+| Web app | https://finance-dashboard-web-teal.vercel.app |
+| API | https://finance-dashboard-api-zeta.vercel.app |
+| API health | https://finance-dashboard-api-zeta.vercel.app/api/v1/health |
+| Vercel team | `tqq1` (hobby) |
+| Neon project | `spring-dew-37912210` (AWS ap-southeast-1, pooled) |
+| Demo login | `demo@example.com` / `Demo1234!` |
+
+Swagger docs are disabled in production (`NODE_ENV=production`); run the API
+locally (`npm run dev` in `apps/api`) and open `http://localhost:3000/docs`.
+
+The Vercel projects are linked to this checkout (`apps/api/.vercel`,
+`apps/web/.vercel`, both scoped to `tqq1`), so redeploying is:
+
+```powershell
+# API (builds the CJS bundle via the npm build script)
+cd apps/api
+npm install --no-save esbuild
+npm run build
+vercel deploy --prod --yes --scope tqq1
+
+# Web
+cd ../apps/web
+vercel deploy --prod --yes --scope tqq1
+```
+
+Environment variables (Production) are already set on both projects; update
+them with `vercel env add <NAME> production --scope tqq1` (value on stdin).
+
+## Deployment architecture
+
+- The API ships as a single CJS bundle (`dist/server.cjs`) produced by
+  `esbuild --bundle --minify`. NestJS 12 deps are ESM-only, which Vercel's
+  CJS lambda loader rejects, hence the bundle. `@fastify/static`,
+  `@nestjs/microservices`, `@nestjs/websockets`, `argon2` and
+  `swagger-ui-dist` stay external.
+- `apps/api/vercel.json` routes all traffic to `dist/server.cjs`.
+- The web app is a standard Angular build (`dist/web/browser`); the API base
+  URL is hardcoded in `apps/web/src/environments/environment.prod.ts` and
+  must match the live API origin.
 
 ## 1. Database (Neon)
 
