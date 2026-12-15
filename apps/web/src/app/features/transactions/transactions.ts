@@ -43,7 +43,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     <div class="page">
       <mat-card>
         <mat-card-header>
-          <mat-card-title>Quick add</mat-card-title>
+          <mat-card-title>@if (editingId()) {Edit transaction} @else {Quick add}</mat-card-title>
         </mat-card-header>
         <mat-card-content>
           <mat-button-toggle-group
@@ -114,9 +114,14 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
               <input matInput name="note" [(ngModel)]="form.note" maxlength="280" />
             </mat-form-field>
 
+            @if (editingId()) {
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="cancelEdit()">
+                Cancel
+              </button>
+            }
             <button mat-flat-button type="submit" [disabled]="busy()">
               <mat-icon>save</mat-icon>
-              Save
+              @if (editingId()) {Save changes} @else {Save}
             </button>
           </form>
           @if (error()) {
@@ -185,6 +190,9 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
                   >
                     {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ tx.amountMinor | currencyMinor }}
                   </span>
+                  <button mat-icon-button aria-label="Edit" (click)="startEdit(tx)">
+                    <mat-icon>edit</mat-icon>
+                  </button>
                   <button
                     mat-icon-button
                     aria-label="Receipts"
@@ -577,6 +585,7 @@ export class Transactions {
   readonly panelAttachments = signal<Attachment[]>([]);
   readonly thumbs = signal<Record<string, string>>({});
   readonly counts = signal<Record<string, number>>({});
+  readonly editingId = signal<string | null>(null);
 
   selectableCategories(): Category[] {
     return this.categories().filter((c) => c.type === this.form.type);
@@ -648,35 +657,74 @@ export class Transactions {
     this.busy.set(true);
     this.error.set(null);
     const isTransfer = this.form.type === 'transfer';
-    this.txApi
-      .create({
-        type: this.form.type,
-        amountMinor: amount,
-        accountId: this.form.accountId,
-        occurredOn: this.form.occurredOn,
-        note: this.form.note || undefined,
-        ...(isTransfer
-          ? { toAccountId: this.form.toAccountId }
-          : { categoryId: this.form.categoryId }),
-      })
-      .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.form.amount = null;
-          this.form.note = '';
-          this.page.set(1);
-          this.load();
-        },
-        error: (err) => {
-          this.busy.set(false);
-          this.error.set(err?.error?.message ?? 'Could not save the transaction.');
-        },
-      });
+    const editingId = this.editingId();
+    const payload = {
+      type: this.form.type,
+      amountMinor: amount,
+      accountId: this.form.accountId,
+      occurredOn: this.form.occurredOn,
+      note: editingId ? (this.form.note ?? '') : this.form.note || undefined,
+      ...(isTransfer
+        ? { toAccountId: this.form.toAccountId }
+        : { categoryId: this.form.categoryId }),
+    };
+    const request$ = editingId
+      ? this.txApi.update(editingId, payload)
+      : this.txApi.create(payload);
+    request$.subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.resetForm();
+        this.editingId.set(null);
+        this.page.set(1);
+        this.load();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.error.set(err?.error?.message ?? 'Could not save the transaction.');
+      },
+    });
+  }
+
+  /** Returns the form to its blank quick-add state. */
+  private resetForm(): void {
+    this.form.type = 'expense';
+    this.form.amount = null;
+    this.form.accountId = this.accounts()[0]?.id ?? '';
+    this.form.toAccountId = '';
+    this.form.categoryId = '';
+    this.form.occurredOn = new Date().toISOString().slice(0, 10);
+    this.form.note = '';
+  }
+
+  startEdit(tx: Transaction): void {
+    this.editingId.set(tx.id);
+    this.error.set(null);
+    this.form.type = tx.type;
+    this.form.amount = Number(tx.amountMinor);
+    this.form.accountId = tx.accountId;
+    this.form.toAccountId = tx.toAccountId ?? '';
+    this.form.categoryId = tx.categoryId ?? '';
+    this.form.occurredOn = tx.occurredOn.slice(0, 10);
+    this.form.note = tx.note ?? '';
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  cancelEdit(): void {
+    this.editingId.set(null);
+    this.error.set(null);
+    this.resetForm();
+    this.syncCategory();
   }
 
   remove(tx: Transaction): void {
     if (!confirm('Delete this transaction?')) {
       return;
+    }
+    if (this.editingId() === tx.id) {
+      this.cancelEdit();
     }
     this.txApi.remove(tx.id).subscribe(() => this.load());
   }
