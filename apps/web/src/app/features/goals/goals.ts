@@ -57,10 +57,12 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
                 }
               </mat-select>
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="busy()">
-              <mat-icon>add</mat-icon>
-              Add goal
-            </button>
+            <div class="form-actions">
+              <button mat-flat-button type="submit" [disabled]="busy()">
+                <mat-icon>add</mat-icon>
+                Add goal
+              </button>
+            </div>
           </form>
           @if (error()) {
             <p class="error">{{ error() }}</p>
@@ -129,10 +131,20 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         display: flex;
         flex-wrap: wrap;
         gap: 0.75rem;
-        align-items: center;
+        align-items: flex-start;
       }
       .row mat-form-field {
         flex: 1 1 160px;
+      }
+      .form-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 0.5rem;
+        margin-left: auto;
+      }
+      .form-actions .mat-mdc-button-base {
+        height: 56px;
       }
       .goal {
         padding: 0.75rem 0;
@@ -191,8 +203,13 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           flex: initial;
           width: 100%;
         }
-        .row .mat-mdc-button-base {
+        .row .form-actions {
           width: 100%;
+        }
+        .row .form-actions .mat-mdc-button-base {
+          flex: 1 1 0;
+          width: 100%;
+          height: 48px;
         }
         .goal {
           padding: 0.85rem 0;

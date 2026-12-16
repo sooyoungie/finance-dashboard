@@ -2,7 +2,6 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -23,6 +22,7 @@ import {
   TransactionsApi,
 } from '../../core/api/transactions.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { TypeToggle } from '../../shared/type-toggle';
 
 @Component({
   selector: 'app-transactions',
@@ -31,13 +31,13 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     DecimalPipe,
     FormsModule,
     MatButtonModule,
-    MatButtonToggleModule,
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    TypeToggle,
   ],
   template: `
     <div class="page">
@@ -46,15 +46,11 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           <mat-card-title>@if (editingId()) {Edit transaction} @else {Quick add}</mat-card-title>
         </mat-card-header>
         <mat-card-content>
-          <mat-button-toggle-group
+          <fd-type-toggle
             class="toggles"
             [value]="form.type"
-            (change)="setType($event.value)"
-          >
-            <mat-button-toggle value="expense">Expense</mat-button-toggle>
-            <mat-button-toggle value="income">Income</mat-button-toggle>
-            <mat-button-toggle value="transfer">Transfer</mat-button-toggle>
-          </mat-button-toggle-group>
+            (valueChange)="setType($event)"
+          />
 
           <form class="row" (ngSubmit)="create()">
             <mat-form-field appearance="outline" class="amount">
@@ -114,15 +110,17 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
               <input matInput name="note" [(ngModel)]="form.note" maxlength="280" />
             </mat-form-field>
 
-            @if (editingId()) {
-              <button mat-stroked-button type="button" [disabled]="busy()" (click)="cancelEdit()">
-                Cancel
+            <div class="form-actions">
+              @if (editingId()) {
+                <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="cancelEdit()">
+                  Cancel
+                </button>
+              }
+              <button mat-flat-button type="submit" class="save" [disabled]="busy()">
+                <mat-icon>save</mat-icon>
+                @if (editingId()) {Save changes} @else {Save}
               </button>
-            }
-            <button mat-flat-button type="submit" [disabled]="busy()">
-              <mat-icon>save</mat-icon>
-              @if (editingId()) {Save changes} @else {Save}
-            </button>
+            </div>
           </form>
           @if (error()) {
             <p class="error">{{ error() }}</p>
@@ -190,22 +188,24 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
                   >
                     {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ tx.amountMinor | currencyMinor }}
                   </span>
-                  <button mat-icon-button aria-label="Edit" (click)="startEdit(tx)">
-                    <mat-icon>edit</mat-icon>
-                  </button>
-                  <button
-                    mat-icon-button
-                    aria-label="Receipts"
-                    (click)="togglePanel(tx)"
-                  >
-                    <mat-icon>receipt_long</mat-icon>
-                  </button>
-                  @if (attachmentCount(tx.id) > 0) {
-                    <span class="attach-count">{{ attachmentCount(tx.id) }}</span>
-                  }
-                  <button mat-icon-button aria-label="Delete" (click)="remove(tx)">
-                    <mat-icon>delete_outline</mat-icon>
-                  </button>
+                  <div class="actions">
+                    <button mat-icon-button aria-label="Edit" (click)="startEdit(tx)">
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      aria-label="Receipts"
+                      (click)="togglePanel(tx)"
+                    >
+                      <mat-icon>receipt_long</mat-icon>
+                    </button>
+                    @if (attachmentCount(tx.id) > 0) {
+                      <span class="attach-count">{{ attachmentCount(tx.id) }}</span>
+                    }
+                    <button mat-icon-button aria-label="Delete" (click)="remove(tx)">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  </div>
                 </div>
                 @if (panelTx() === tx.id) {
                   <div class="receipt-panel">
@@ -338,7 +338,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         display: flex;
         flex-wrap: wrap;
         gap: 0.75rem;
-        align-items: center;
+        align-items: flex-start;
       }
       .row mat-form-field,
       .filters mat-form-field {
@@ -346,6 +346,16 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
       }
       .row .amount {
         flex: 0 1 160px;
+      }
+      .form-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 0.5rem;
+        margin-left: auto;
+      }
+      .form-actions .mat-mdc-button-base {
+        height: 56px;
       }
       .list {
         list-style: none;
@@ -385,6 +395,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         min-width: 20px;
         height: 20px;
         padding: 0 6px;
+        margin: 0 0.15rem 0 0;
         border-radius: 10px;
         background: var(--mat-sys-primary);
         color: var(--mat-sys-on-primary);
@@ -450,7 +461,14 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
       .right {
         display: flex;
         align-items: center;
-        gap: 0.25rem;
+        gap: 0.35rem;
+        flex: none;
+        margin-left: auto;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 0.1rem;
         flex: none;
       }
       .amount {
@@ -499,23 +517,38 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           grid-column: 1 / -1;
           flex: initial;
         }
-        .row .mat-mdc-button-base {
+        .row .form-actions {
           grid-column: 1 / -1;
+          margin-left: 0;
           width: 100%;
+          gap: 0.5rem;
+        }
+        .form-actions .mat-mdc-button-base {
+          flex: 1 1 0;
+          height: 48px;
         }
         .toggles {
-          margin-bottom: 0.6rem;
+          margin-bottom: 0.85rem;
         }
         .list li {
-          align-items: flex-start;
-          gap: 0.6rem;
-          padding: 0.75rem 0;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-areas:
+            'main amount'
+            'main actions';
+          align-items: start;
+          column-gap: 0.75rem;
+          row-gap: 0.15rem;
+          padding: 0.85rem 0;
         }
         .left {
+          grid-area: main;
           gap: 0.55rem;
+          align-self: center;
         }
         .left strong {
           font-size: 0.9rem;
+          line-height: 1.3;
         }
         .meta {
           white-space: normal;
@@ -523,34 +556,54 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           line-height: 1.4;
         }
         .right {
-          flex-direction: column;
-          align-items: flex-end;
-          gap: 0.1rem;
-          min-height: 64px;
-          justify-content: space-between;
+          display: contents;
+        }
+        .right .amount {
+          grid-area: amount;
+          justify-self: end;
+          align-self: start;
+          font-size: 0.95rem;
+          text-align: right;
+          white-space: nowrap;
+        }
+        .actions {
+          grid-area: actions;
+          justify-self: end;
+          align-self: end;
+          gap: 0;
+          margin-top: 0.15rem;
+        }
+        .actions .mat-mdc-icon-button {
+          width: 38px;
+          height: 38px;
+          min-width: 38px;
+          min-height: 38px;
+          padding: 0;
+        }
+        .actions .mat-mdc-icon-button mat-icon {
+          font-size: 20px;
+          width: 20px;
+          height: 20px;
         }
         .receipt-panel {
-          padding: 0.5rem 0.6rem;
+          grid-column: 1 / -1;
+          padding: 0.55rem 0.65rem;
+          margin-top: 0.5rem;
+        }
+        .list li.empty {
+          display: flex;
+          justify-content: center;
         }
         .receipt-list li {
+          display: flex;
           flex-wrap: wrap;
+          row-gap: 0;
         }
         .receipt-list .meta {
           flex-basis: 100%;
         }
         .receipt-head {
           flex-wrap: wrap;
-        }
-        .amount {
-          font-size: 0.92rem;
-          overflow-wrap: anywhere;
-          text-align: right;
-        }
-        .right .mat-mdc-icon-button {
-          width: 36px;
-          height: 36px;
-          min-width: 36px;
-          min-height: 36px;
         }
         .pager {
           gap: 0.5rem;

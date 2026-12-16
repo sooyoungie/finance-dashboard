@@ -88,10 +88,12 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
                 <mat-option value="mutual_fund">Mutual fund</mat-option>
               </mat-select>
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="busy()">
-              <mat-icon>add</mat-icon>
-              Add asset
-            </button>
+            <div class="form-actions">
+              <button mat-flat-button type="submit" [disabled]="busy()">
+                <mat-icon>add</mat-icon>
+                Add asset
+              </button>
+            </div>
           </form>
           @if (error()) {
             <p class="error">{{ error() }}</p>
@@ -204,10 +206,12 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
                 }
               </mat-select>
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="busy()">
-              <mat-icon>save</mat-icon>
-              Save
-            </button>
+            <div class="form-actions">
+              <button mat-flat-button type="submit" [disabled]="busy()">
+                <mat-icon>save</mat-icon>
+                Save
+              </button>
+            </div>
           </form>
         </mat-card-content>
       </mat-card>
@@ -257,13 +261,23 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         display: flex;
         flex-wrap: wrap;
         gap: 0.75rem;
-        align-items: center;
+        align-items: flex-start;
       }
       .row mat-form-field {
         flex: 1 1 160px;
       }
       .row mat-form-field.small {
         flex: 0 1 110px;
+      }
+      .form-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 0.5rem;
+        margin-left: auto;
+      }
+      .form-actions .mat-mdc-button-base {
+        height: 56px;
       }
       .holding {
         padding: 0.75rem 0;
@@ -297,10 +311,13 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
       .inline {
         display: flex;
         gap: 0.5rem;
-        align-items: center;
+        align-items: flex-start;
       }
       .inline mat-form-field.price {
         width: 160px;
+      }
+      .inline .mat-mdc-button-base {
+        height: 56px;
       }
       .tx {
         display: flex;
@@ -365,9 +382,14 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         .row mat-form-field.small {
           flex: initial;
         }
-        .row .mat-mdc-button-base {
+        .row .form-actions {
           grid-column: 1 / -1;
           width: 100%;
+        }
+        .row .form-actions .mat-mdc-button-base {
+          flex: 1 1 0;
+          width: 100%;
+          height: 48px;
         }
         .holding {
           padding: 0.85rem 0;
@@ -406,6 +428,9 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           width: auto;
           flex: 1;
           min-width: 0;
+        }
+        .inline .mat-mdc-button-base {
+          height: 48px;
         }
         .holding .mat-mdc-icon-button {
           width: 38px;

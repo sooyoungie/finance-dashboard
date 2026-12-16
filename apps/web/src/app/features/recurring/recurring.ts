@@ -2,7 +2,6 @@ import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,6 +19,7 @@ import {
 import { CategoriesApi } from '../../core/api/categories.api';
 import { RecurringApi } from '../../core/api/recurring.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { TypeToggle } from '../../shared/type-toggle';
 
 @Component({
   selector: 'app-recurring',
@@ -27,7 +27,6 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     DatePipe,
     FormsModule,
     MatButtonModule,
-    MatButtonToggleModule,
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
@@ -35,6 +34,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     MatSelectModule,
     MatSlideToggleModule,
     CurrencyMinorPipe,
+    TypeToggle,
   ],
   template: `
     <div class="page">
@@ -44,15 +44,11 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           <mat-card-subtitle>Rent, salary, subscriptions: create them once</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          <mat-button-toggle-group
+          <fd-type-toggle
             class="toggles"
             [value]="form.type"
-            (change)="setType($event.value)"
-          >
-            <mat-button-toggle value="expense">Expense</mat-button-toggle>
-            <mat-button-toggle value="income">Income</mat-button-toggle>
-            <mat-button-toggle value="transfer">Transfer</mat-button-toggle>
-          </mat-button-toggle-group>
+            (valueChange)="setType($event)"
+          />
 
           <form class="row" (ngSubmit)="create()">
             <mat-form-field appearance="outline">
@@ -102,14 +98,16 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
               <mat-label>Starts</mat-label>
               <input matInput name="start" type="date" [(ngModel)]="form.startDate" required />
             </mat-form-field>
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" class="note-field">
               <mat-label>Note</mat-label>
               <input matInput name="note" [(ngModel)]="form.note" maxlength="280" />
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="busy()">
-              <mat-icon>add</mat-icon>
-              Add rule
-            </button>
+            <div class="form-actions">
+              <button mat-flat-button type="submit" class="save" [disabled]="busy()">
+                <mat-icon>add</mat-icon>
+                Add rule
+              </button>
+            </div>
           </form>
           @if (error()) {
             <p class="error">{{ error() }}</p>
@@ -188,13 +186,26 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         display: flex;
         flex-wrap: wrap;
         gap: 0.75rem;
-        align-items: center;
+        align-items: flex-start;
       }
       .row mat-form-field {
         flex: 1 1 160px;
       }
       .row mat-form-field.small {
         flex: 0 1 90px;
+      }
+      .row mat-form-field.note-field {
+        flex: 1 1 300px;
+      }
+      .form-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 0.5rem;
+        margin-left: auto;
+      }
+      .form-actions .mat-mdc-button-base {
+        height: 56px;
       }
       .toolbar {
         display: flex;
@@ -267,12 +278,21 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         .row mat-form-field.small {
           flex: initial;
         }
-        .row .mat-mdc-button-base {
+        .row mat-form-field.note-field {
           grid-column: 1 / -1;
+        }
+        .row .form-actions {
+          grid-column: 1 / -1;
+          margin-left: 0;
           width: 100%;
         }
+        .row .form-actions .mat-mdc-button-base {
+          flex: 1 1 0;
+          width: 100%;
+          height: 48px;
+        }
         .toggles {
-          margin-bottom: 0.6rem;
+          margin-bottom: 0.85rem;
         }
         .toolbar {
           flex-wrap: wrap;

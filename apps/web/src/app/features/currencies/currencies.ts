@@ -250,10 +250,12 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
               <mat-label>As of</mat-label>
               <input matInput name="date" type="date" [(ngModel)]="rateForm.date" required />
             </mat-form-field>
-            <button mat-stroked-button type="submit" [disabled]="busy()">
-              <mat-icon>save</mat-icon>
-              Save rate
-            </button>
+            <div class="form-actions">
+              <button mat-stroked-button type="submit" [disabled]="busy()">
+                <mat-icon>save</mat-icon>
+                Save rate
+              </button>
+            </div>
           </form>
           <p class="hint">
             Use this for a currency Frankfurter does not publish, or a rate agreed with your bank.
@@ -561,6 +563,14 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
         }
         .override-form .narrow {
           flex: initial;
+        }
+        .override-form .form-actions {
+          width: 100%;
+          margin-left: 0;
+        }
+        .override-form .form-actions .mat-mdc-button-base {
+          width: 100%;
+          height: 48px;
         }
       }
     `,
