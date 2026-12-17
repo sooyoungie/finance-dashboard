@@ -152,7 +152,10 @@ import { PageActions } from '../../core/page-actions';
         <mat-card-content>
           <!-- One line, one entry: the everyday case is "coffee, 25k, today".
                The full form (note, date, transfer target) is the page-head
-               action, so the ledger is not pushed down by paperwork. -->
+               action, so the ledger is not pushed down by paperwork.
+               Hidden while the full form is open: two live submit buttons
+               writing the same form state is a way to save the wrong thing. -->
+          @if (!formOpen()) {
           <form class="cmd" (ngSubmit)="quickAdd()">
             <div class="cmd-seg" role="group" aria-label="Kind of transaction">
               <button
@@ -218,6 +221,7 @@ import { PageActions } from '../../core/page-actions';
               Add
             </button>
           </form>
+          }
           @if (!formOpen() && error()) {
             <p class="error" role="alert">{{ error() }}</p>
           }
