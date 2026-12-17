@@ -1,6 +1,18 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  OnDestroy,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import {
+  ActivatedRoute,
+  ParamMap,
+  Router,
+} from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -21,8 +33,12 @@ import { CategoriesApi } from '../../core/api/categories.api';
 import {
   TransactionsApi,
 } from '../../core/api/transactions.api';
+import { skip } from 'rxjs';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
 import { TypeToggle } from '../../shared/type-toggle';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 
 @Component({
   selector: 'app-transactions',
@@ -37,10 +53,12 @@ import { TypeToggle } from '../../shared/type-toggle';
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    PageState,
     TypeToggle,
   ],
   template: `
     <div class="page">
+      @if (formOpen()) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>@if (editingId()) {Edit transaction} @else {Quick add}</mat-card-title>
@@ -111,12 +129,10 @@ import { TypeToggle } from '../../shared/type-toggle';
             </mat-form-field>
 
             <div class="form-actions">
-              @if (editingId()) {
-                <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="cancelEdit()">
-                  Cancel
-                </button>
-              }
-              <button mat-flat-button type="submit" class="save" [disabled]="busy()">
+              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="cancelEdit()">
+                Cancel
+              </button>
+              <button mat-flat-button type="submit" class="save" [disabled]="busy() || (form.type === 'transfer' && !form.toAccountId)">
                 <mat-icon>save</mat-icon>
                 @if (editingId()) {Save changes} @else {Save}
               </button>
@@ -127,6 +143,7 @@ import { TypeToggle } from '../../shared/type-toggle';
           }
         </mat-card-content>
       </mat-card>
+      }
 
       <mat-card>
         <mat-card-header>
@@ -136,11 +153,11 @@ import { TypeToggle } from '../../shared/type-toggle';
           <div class="filters">
             <mat-form-field appearance="outline">
               <mat-label>Search note</mat-label>
-              <input matInput [(ngModel)]="filters.q" (keyup.enter)="load()" />
+              <input matInput [(ngModel)]="filters.q" (keyup.enter)="applyFilters()" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Type</mat-label>
-              <mat-select [(ngModel)]="filters.type" (selectionChange)="load()">
+              <mat-select [(ngModel)]="filters.type" (selectionChange)="applyFilters()">
                 <mat-option [value]="''">All</mat-option>
                 <mat-option value="income">Income</mat-option>
                 <mat-option value="expense">Expense</mat-option>
@@ -149,15 +166,24 @@ import { TypeToggle } from '../../shared/type-toggle';
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>From</mat-label>
-              <input matInput type="date" [(ngModel)]="filters.from" (change)="load()" />
+              <input matInput type="date" [(ngModel)]="filters.from" (change)="applyFilters()" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>To</mat-label>
-              <input matInput type="date" [(ngModel)]="filters.to" (change)="load()" />
+              <input matInput type="date" [(ngModel)]="filters.to" (change)="applyFilters()" />
             </mat-form-field>
           </div>
 
           <ul class="list">
+            @if (listState(); as state) {
+              <fd-page-state
+                [kind]="state"
+                [title]="stateTitle()"
+                [message]="stateMessage()"
+                [rows]="'92,78,86,64'"
+                (retry)="load()"
+              />
+            } @else {
             @for (tx of transactions(); track tx.id) {
               <li>
                 <div class="left">
@@ -266,8 +292,10 @@ import { TypeToggle } from '../../shared/type-toggle';
             } @empty {
               <li class="empty">No transactions match yet.</li>
             }
+            }
           </ul>
 
+          @if (!listState()) {
           <div class="pager">
             <button mat-button [disabled]="page() <= 1" (click)="go(page() - 1)">
               Previous
@@ -277,6 +305,7 @@ import { TypeToggle } from '../../shared/type-toggle';
               Next
             </button>
           </div>
+          }
         </mat-card-content>
       </mat-card>
 
@@ -476,7 +505,7 @@ import { TypeToggle } from '../../shared/type-toggle';
         font-weight: 600;
       }
       .amount.income {
-        color: #2e7d32;
+        color: var(--fd-good);
       }
       .amount.transfer {
         color: var(--mat-sys-on-surface-variant);
@@ -613,11 +642,15 @@ import { TypeToggle } from '../../shared/type-toggle';
     `,
   ],
 })
-export class Transactions {
+export class Transactions implements OnDestroy {
   private readonly txApi = inject(TransactionsApi);
   private readonly accountsApi = inject(AccountsApi);
   private readonly categoriesApi = inject(CategoriesApi);
   private readonly attachmentsApi = inject(AttachmentsApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly accounts = signal<Account[]>([]);
   readonly categories = signal<Category[]>([]);
@@ -625,8 +658,28 @@ export class Transactions {
   readonly total = signal(0);
   readonly page = signal(1);
   readonly pageSize = 20;
+  /** First meaningful load only: later filter changes must not flash a skeleton. */
+  readonly listLoading = signal(true);
+  readonly listError = signal<string | null>(null);
   readonly totalPages = computed(() =>
     Math.max(1, Math.ceil(this.total() / this.pageSize)),
+  );
+  readonly listState = computed<'loading' | 'error' | null>(() => {
+    if (this.listError()) {
+      return 'error';
+    }
+    return this.listLoading() ? 'loading' : null;
+  });
+  readonly stateTitle = computed(() => {
+    if (this.listError()) {
+      return "Couldn't load your ledger";
+    }
+    return this.listLoading() ? 'Loading your ledger' : '';
+  });
+  readonly stateMessage = computed(() =>
+    this.listError()
+      ? 'The server did not answer. Your transactions have not changed.'
+      : 'Fetching the latest transactions, accounts and categories.',
   );
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
@@ -639,6 +692,8 @@ export class Transactions {
   readonly thumbs = signal<Record<string, string>>({});
   readonly counts = signal<Record<string, number>>({});
   readonly editingId = signal<string | null>(null);
+  /** The form card is paperwork; it opens from the page head or the dock. */
+  readonly formOpen = signal(false);
 
   selectableCategories(): Category[] {
     return this.categories().filter((c) => c.type === this.form.type);
@@ -665,11 +720,94 @@ export class Transactions {
       this.categories.set(categories);
       this.syncCategory();
     });
+    // The URL is the state: a filtered ledger comes back on reload, can be
+    // bookmarked, and the back button undoes a filter instead of leaving.
+    // The first emission repeats the snapshot, so it is read once and skipped
+    // in the stream; later changes drive the load.
+    this.readUrl(this.route.snapshot.queryParamMap);
+    if (this.route.snapshot.queryParamMap.get('add')) {
+      this.openForm();
+    }
     this.load();
+    this.route.queryParamMap
+      .pipe(skip(1), takeUntilDestroyed())
+      .subscribe((params) => {
+        if (!this.readUrl(params)) {
+          return;
+        }
+        this.load();
+        if (params.get('add')) {
+          this.openForm();
+        }
+      });
+    this.actions.set({
+      label: 'Add transaction',
+      icon: 'add',
+      run: () => this.openForm(),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
+  }
+
+  /** @returns true when the URL held a different view than the one on screen. */
+  private readUrl(params: ParamMap): boolean {
+    const page = Math.max(1, Number(params.get('page')) || 1);
+    const next = {
+      q: params.get('q') ?? '',
+      type: (params.get('type') ?? '') as TransactionType | '',
+      from: params.get('from') ?? '',
+      to: params.get('to') ?? '',
+    };
+    const changed = page !== this.page() || next.q !== this.filters.q ||
+      next.type !== this.filters.type || next.from !== this.filters.from ||
+      next.to !== this.filters.to;
+    this.filters = next;
+    this.page.set(page);
+    return changed;
+  }
+
+  /** Writes the current view into the URL, which then drives the load. */
+  private syncUrl(): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: this.filters.q || null,
+        type: this.filters.type || null,
+        from: this.filters.from || null,
+        to: this.filters.to || null,
+        page: this.page() > 1 ? this.page() : null,
+        add: null,
+      },
+      queryParamsHandling: 'merge',
+      // A new history entry per filter change is the point: Back undoes the
+      // filter. The subscriber sees the same values it already holds, so the
+      // entry it adds does not trigger a second load.
+      replaceUrl: false,
+    });
+  }
+
+  private openForm(): void {
+    this.formOpen.set(true);
+    // The quick-add form is the first thing on the page; focus it so a
+    // keyboard user lands in the amount field rather than at the top.
+    // After the card is rendered, not before: the input does not exist yet.
+    setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>('input[name=amount]');
+      el?.focus();
+    }, 60);
   }
 
   setType(type: TransactionType): void {
     this.form.type = type;
+    // Clear the field the new type does not use, so an edited row never
+    // carries an account or category from its previous type into the save.
+    if (type === 'transfer') {
+      this.form.categoryId = '';
+    } else {
+      this.form.toAccountId = '';
+    }
     this.syncCategory();
   }
 
@@ -681,6 +819,8 @@ export class Transactions {
   }
 
   load(): void {
+    this.listLoading.set(this.transactions().length === 0);
+    this.listError.set(null);
     this.txApi
       .list({
         page: this.page(),
@@ -690,15 +830,32 @@ export class Transactions {
         from: this.filters.from || undefined,
         to: this.filters.to || undefined,
       })
-      .subscribe((res) => {
-        this.transactions.set(res.items);
-        this.total.set(res.total);
-        this.refreshReceiptIndex(res.items);
+      .subscribe({
+        next: (res) => {
+          this.listLoading.set(false);
+          this.transactions.set(res.items);
+          this.total.set(res.total);
+          this.refreshReceiptIndex(res.items);
+        },
+        error: () => {
+          this.listLoading.set(false);
+          // Keep whatever was on screen; never paint an empty ledger over a
+          // failed request, because that reads as "you have no money".
+          this.listError.set('load-failed');
+        },
       });
   }
 
   go(page: number): void {
     this.page.set(page);
+    this.syncUrl();
+    this.load();
+  }
+
+  /** Every filter change lands in the URL, which reloads the list. */
+  applyFilters(): void {
+    this.page.set(1);
+    this.syncUrl();
     this.load();
   }
 
@@ -711,6 +868,10 @@ export class Transactions {
     this.error.set(null);
     const isTransfer = this.form.type === 'transfer';
     const editingId = this.editingId();
+    // An edited transaction may change type, so stale ids from the other type
+    // must be cleared: sending '' for toAccountId fails UUID validation, and
+    // sending a category on a transfer is rejected as "transfers cannot have a
+    // category". The API clears the field it does not use when it is absent.
     const payload = {
       type: this.form.type,
       amountMinor: amount,
@@ -718,8 +879,8 @@ export class Transactions {
       occurredOn: this.form.occurredOn,
       note: editingId ? (this.form.note ?? '') : this.form.note || undefined,
       ...(isTransfer
-        ? { toAccountId: this.form.toAccountId }
-        : { categoryId: this.form.categoryId }),
+        ? { toAccountId: this.form.toAccountId || undefined }
+        : { categoryId: this.form.categoryId || undefined }),
     };
     const request$ = editingId
       ? this.txApi.update(editingId, payload)
@@ -728,8 +889,14 @@ export class Transactions {
       next: () => {
         this.busy.set(false);
         this.resetForm();
+        // The reset blanks the category, and an empty select looks broken and
+        // fails the next save with "categoryId is required". Refill it from
+        // the first category that fits the reset type.
+        this.syncCategory();
         this.editingId.set(null);
+        this.formOpen.set(false);
         this.page.set(1);
+        this.syncUrl();
         this.load();
       },
       error: (err) => {
@@ -753,6 +920,7 @@ export class Transactions {
   startEdit(tx: Transaction): void {
     this.editingId.set(tx.id);
     this.error.set(null);
+    this.formOpen.set(true);
     this.form.type = tx.type;
     this.form.amount = Number(tx.amountMinor);
     this.form.accountId = tx.accountId;
@@ -768,18 +936,38 @@ export class Transactions {
   cancelEdit(): void {
     this.editingId.set(null);
     this.error.set(null);
+    this.formOpen.set(false);
     this.resetForm();
     this.syncCategory();
+    // `?add=1` opened this form; closing it must drop the flag, or a reload
+    // pops the form back open after the user said no.
+    if (this.route.snapshot.queryParamMap.get('add')) {
+      this.syncUrl();
+    }
   }
 
   remove(tx: Transaction): void {
-    if (!confirm('Delete this transaction?')) {
-      return;
-    }
     if (this.editingId() === tx.id) {
       this.cancelEdit();
     }
-    this.txApi.remove(tx.id).subscribe(() => this.load());
+    // The row leaves the list at once and the delete waits for the undo
+    // window to close, so the answer to "did I mean that?" costs one click
+    // and needs no re-entry of the row.
+    const index = this.transactions().indexOf(tx);
+    this.transactions.set(this.transactions().filter((row) => row.id !== tx.id));
+    this.total.update((n) => Math.max(0, n - 1));
+    this.feedback.offer(
+      'Transaction deleted',
+      () => {
+        this.txApi.remove(tx.id).subscribe(() => this.load());
+      },
+      () => {
+        const rows = [...this.transactions()];
+        rows.splice(Math.max(0, index), 0, tx);
+        this.transactions.set(rows);
+        this.total.update((n) => n + 1);
+      },
+    );
   }
 
   attachmentCount(txId: string): number {

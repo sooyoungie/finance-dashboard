@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, signal } from '@angular/core';
 import {
   NavigationEnd,
   Router,
@@ -10,6 +10,7 @@ import { filter } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../core/auth/auth.service';
+import { PageActions } from '../../core/page-actions';
 import { ThemeService } from '../../core/theme/theme.service';
 
 interface NavItem {
@@ -103,16 +104,39 @@ interface NavGroup {
           </div>
         </header>
 
-        <main class="content">
+        <main class="content" id="main" tabindex="-1">
           <header class="page-head">
             <h1>{{ section() }}</h1>
             <span class="rule" aria-hidden="true"></span>
+            @if (actions.current(); as action) {
+              <button
+                mat-flat-button
+                class="head-action"
+                type="button"
+                (click)="action.run()"
+              >
+                <mat-icon>{{ action.icon }}</mat-icon>
+                {{ action.label }}
+              </button>
+            }
           </header>
           <router-outlet />
         </main>
 
         <nav class="dock">
-          @for (item of flatNav; track item.path) {
+          @for (item of dockSlots; track item.path) {
+            @if (item.path === '/transactions?add') {
+              <!-- Centre slot: adding an entry is reachable from every screen,
+                   which is the one thing the old nine-item dock did not do. -->
+              <a
+                class="dock-add"
+                routerLink="/transactions"
+                [queryParams]="{ add: '1' }"
+                aria-label="Add a transaction"
+              >
+                <mat-icon>add</mat-icon>
+              </a>
+            } @else {
             <a
               [routerLink]="item.path"
               routerLinkActive="active"
@@ -121,8 +145,43 @@ interface NavGroup {
               <mat-icon>{{ item.icon }}</mat-icon>
               <span>{{ item.short || item.label }}</span>
             </a>
+            }
           }
+          <button type="button" class="dock-more" (click)="moreOpen.set(true)">
+            <mat-icon>more_horiz</mat-icon>
+            <span>More</span>
+          </button>
         </nav>
+
+        @if (moreOpen()) {
+          <div class="sheet-scrim" (click)="moreOpen.set(false)"></div>
+          <div class="sheet" role="dialog" aria-modal="true" aria-label="More destinations">
+            <span class="sheet-grip" aria-hidden="true"></span>
+            <div class="sheet-list">
+              @for (item of moreItems; track item.path) {
+                <a
+                  [routerLink]="item.path"
+                  routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: item.exact }"
+                  (click)="moreOpen.set(false)"
+                >
+                  <mat-icon>{{ item.icon }}</mat-icon>
+                  {{ item.label }}
+                </a>
+              }
+            </div>
+            <div class="sheet-actions">
+              <button type="button" (click)="theme.toggle()">
+                <mat-icon>{{ theme.theme() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
+                {{ theme.theme() === 'dark' ? 'Light theme' : 'Dark theme' }}
+              </button>
+              <button type="button" (click)="closeAndLogout()">
+                <mat-icon>logout</mat-icon>
+                Sign out
+              </button>
+            </div>
+          </div>
+        }
       </div>
     </div>
   `,
@@ -275,7 +334,7 @@ interface NavGroup {
       }
       .page-head {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 22px;
         margin: 0 0 26px;
       }
@@ -285,6 +344,12 @@ interface NavGroup {
         font-weight: 600;
         letter-spacing: -0.035em;
         line-height: 1.05;
+      }
+      .head-action {
+        flex: none;
+      }
+      .head-action mat-icon {
+        margin-right: 4px;
       }
       .rule {
         flex: 1;
@@ -302,6 +367,10 @@ interface NavGroup {
         opacity: 0.75;
       }
       .dock {
+        display: none;
+      }
+      .sheet,
+      .sheet-scrim {
         display: none;
       }
 
@@ -343,33 +412,37 @@ interface NavGroup {
           font-size: 1.65rem;
           letter-spacing: -0.03em;
         }
+        .page-head {
+          gap: 10px;
+        }
+        .head-action {
+          padding: 0 12px;
+          font-size: 0.82rem;
+        }
         .dock {
           position: fixed;
           left: 0;
           right: 0;
           bottom: 0;
           z-index: 20;
-          display: flex;
-          gap: 4px;
-          padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          align-items: end;
+          gap: 2px;
+          padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
           background: var(--fd-surface);
           border-top: 1px solid var(--fd-line);
-          overflow-x: auto;
-          scrollbar-width: none;
         }
-        .dock::-webkit-scrollbar {
-          display: none;
-        }
+        /* Five slots, nothing off-screen. The old row scrolled 611px inside
+           375px with no affordance, so four destinations were invisible. */
         .dock a {
-          flex: 0 0 auto;
-          min-width: 62px;
           display: flex;
           flex-direction: column;
           align-items: center;
           gap: 3px;
-          padding: 7px 9px 5px;
+          padding: 7px 2px 5px;
           border-radius: 10px;
-          font-size: 0.62rem;
+          font-size: 0.64rem;
           font-weight: 500;
           text-decoration: none;
           white-space: nowrap;
@@ -384,6 +457,111 @@ interface NavGroup {
           color: var(--fd-ink);
           background: var(--fd-surface-2);
           font-weight: 600;
+        }
+        .dock-add {
+          justify-self: center;
+          display: grid;
+          place-items: center;
+          width: 46px;
+          height: 46px;
+          margin-bottom: 2px;
+          border-radius: 50%;
+          background: var(--fd-pine);
+          color: var(--fd-on-pine);
+        }
+        .dock-add mat-icon {
+          font-size: 26px;
+          width: 26px;
+          height: 26px;
+        }
+        .dock-more {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 3px;
+          padding: 7px 2px 5px;
+          border: 0;
+          border-radius: 10px;
+          background: transparent;
+          color: var(--fd-ink-soft);
+          font: inherit;
+          font-size: 0.64rem;
+          font-weight: 500;
+          cursor: pointer;
+        }
+        .dock-more mat-icon {
+          font-size: 22px;
+          width: 22px;
+          height: 22px;
+        }
+
+        /* More sheet */
+        .sheet-scrim {
+          position: fixed;
+          inset: 0;
+          z-index: 30;
+          display: block;
+          background: color-mix(in srgb, var(--fd-pine-deep) 42%, transparent);
+        }
+        .sheet {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 31;
+          display: grid;
+          gap: 10px;
+          padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
+          border-top-left-radius: 18px;
+          border-top-right-radius: 18px;
+          background: var(--fd-surface);
+          box-shadow: 0 -18px 48px color-mix(in srgb, var(--fd-pine-deep) 26%, transparent);
+        }
+        .sheet-grip {
+          justify-self: center;
+          width: 38px;
+          height: 4px;
+          border-radius: 999px;
+          background: var(--fd-line-strong);
+        }
+        .sheet-list {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 2px;
+        }
+        .sheet-list a,
+        .sheet-actions button {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          padding: 11px 10px;
+          border: 0;
+          border-radius: 10px;
+          background: transparent;
+          color: var(--fd-ink);
+          font: inherit;
+          font-size: 0.88rem;
+          text-align: left;
+          text-decoration: none;
+          cursor: pointer;
+        }
+        .sheet-list a.active {
+          background: var(--fd-surface-2);
+          font-weight: 600;
+        }
+        .sheet-list mat-icon,
+        .sheet-actions mat-icon {
+          font-size: 19px;
+          width: 19px;
+          height: 19px;
+          color: var(--fd-ink-soft);
+        }
+        .sheet-actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 2px;
+          padding-top: 6px;
+          border-top: 1px solid var(--fd-line);
         }
         .topbar {
           padding: 10px 14px;
@@ -400,6 +578,7 @@ export class Shell {
 
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
+  readonly actions = inject(PageActions);
   readonly user = this.auth.user;
 
   readonly initials = computed(() => {
@@ -439,6 +618,24 @@ export class Shell {
   ];
 
   readonly flatNav: NavItem[] = this.groups.flatMap((g) => g.items);
+  /** Five slots on a phone: the four places people go, plus More. */
+  readonly dockSlots: NavItem[] = [
+    { path: '/', label: 'Overview', icon: 'space_dashboard', exact: true },
+    { path: '/transactions', label: 'Ledger', icon: 'receipt_long', exact: false },
+    { path: '/transactions?add', label: 'Add', icon: 'add', exact: false },
+    { path: '/budgets', label: 'Budgets', icon: 'pie_chart', exact: false },
+  ];
+  /** Everything the old dock tried to show at once. */
+  readonly moreItems: NavItem[] = [
+    { path: '/accounts', label: 'Accounts', icon: 'account_balance_wallet', exact: false },
+    { path: '/recurring', label: 'Recurring', icon: 'autorenew', exact: false },
+    { path: '/subscriptions', label: 'Subscriptions', icon: 'subscriptions', exact: false },
+    { path: '/investments', label: 'Investments', icon: 'trending_up', exact: false },
+    { path: '/goals', label: 'Goals', icon: 'flag', exact: false },
+    { path: '/currencies', label: 'Currencies', icon: 'currency_exchange', exact: false },
+  ];
+
+  readonly moreOpen = signal(false);
   readonly section = signal('Overview');
 
   constructor() {
@@ -456,5 +653,18 @@ export class Shell {
       }
     }
     return 'Overview';
+  }
+
+  closeAndLogout(): void {
+    this.moreOpen.set(false);
+    this.auth.logout();
+  }
+
+  /** A modal sheet has to answer Escape; the scrim alone is mouse-only. */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.moreOpen()) {
+      this.moreOpen.set(false);
+    }
   }
 }

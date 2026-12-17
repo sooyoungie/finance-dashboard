@@ -133,6 +133,10 @@ harmless (rules advance by `nextRunOn`, so a second run creates nothing).
 - Login from the web app works (CORS + cookies: refresh uses `credentials:
   'include'`, so WEB_ORIGIN must exactly match the browser origin, scheme and
   port included).
+- The refresh cookie is `SameSite=None; Secure` in production because the web
+  app and the API are on separate `vercel.app` sites; a `SameSite=Lax` cookie is
+  never sent on a cross-site `/auth/refresh`, which logged users out on reload.
+  If both apps ever share one site, set `COOKIE_SAMESITE=lax` on the API.
 - Add a transaction, attach a receipt (max 5 MB, stored in Postgres), confirm
   the thumbnail appears in the ledger.
 - Check Vercel dashboard > Cron: `recurring-cron` shows hourly successes.

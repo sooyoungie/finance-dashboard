@@ -27,6 +27,7 @@ import { ReportsApi } from '../../core/api/reports.api';
 import { TransactionsApi } from '../../core/api/transactions.api';
 import { ThemeService } from '../../core/theme/theme.service';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
 
 echarts.use([
   BarChart,
@@ -83,6 +84,7 @@ const DARK_CHART: ChartPalette = {
     MatIconModule,
     NgxEchartsDirective,
     CurrencyMinorPipe,
+    PageState,
   ],
   template: `
     <section class="hero">
@@ -91,21 +93,39 @@ const DARK_CHART: ChartPalette = {
           <span class="hero-label">Total balance</span>
           <span class="hero-month">{{ monthName }}</span>
         </div>
-        <strong class="hero-value" [class.negative]="totalBalance() < 0">
-          {{ totalBalance() | currencyMinor }}
-        </strong>
-        <span class="hero-note">
-          Across {{ accounts().length }} account{{
-            accounts().length === 1 ? '' : 's'
-          }}
-        </span>
+        @if (booting()) {
+          <strong class="hero-value hero-skeleton" aria-hidden="true"></strong>
+        } @else if (broke()) {
+          <strong class="hero-value hero-error">
+            <mat-icon aria-hidden="true">cloud_off</mat-icon>
+            Couldn't load
+          </strong>
+          <a class="hero-retry" role="button" tabindex="0" (click)="load()" (keyup.enter)="load()">
+            Try again
+          </a>
+        } @else {
+          <strong class="hero-value" [class.negative]="totalBalance() < 0">
+            {{ totalBalance() | currencyMinor }}
+          </strong>
+          <span class="hero-note">
+            Across {{ accounts().length }} account{{
+              accounts().length === 1 ? '' : 's'
+            }}
+          </span>
+        }
       </div>
       <dl class="hero-stats">
         @for (stat of monthStats(); track stat.label) {
           <div>
             <dt>{{ stat.label }}</dt>
             <dd [class.negative]="stat.negative">
-              {{ stat.value | currencyMinor }}
+              @if (booting()) {
+                <span class="stat-skeleton" aria-hidden="true"></span>
+              } @else if (broke()) {
+                <span class="muted">—</span>
+              } @else {
+                {{ stat.value | currencyMinor }}
+              }
             </dd>
           </div>
         }
@@ -119,7 +139,18 @@ const DARK_CHART: ChartPalette = {
           <mat-card-subtitle>Last 6 months</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          <div echarts [options]="barOption()" class="chart"></div>
+          @if (booting()) {
+            <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
+          } @else if (broke()) {
+            <fd-page-state
+              kind="error"
+              title="Cashflow did not load"
+              message="The report server did not answer, so no chart is drawn from missing data."
+              (retry)="load()"
+            />
+          } @else {
+            <div echarts [options]="barOption()" class="chart"></div>
+          }
         </mat-card-content>
       </mat-card>
 
@@ -129,7 +160,15 @@ const DARK_CHART: ChartPalette = {
           <mat-card-subtitle>This month</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (categoryTotals().length) {
+          @if (booting()) {
+            <fd-page-state kind="loading" title="Loading categories" rows="72,96,60" />
+          } @else if (broke()) {
+            <fd-page-state
+              kind="error"
+              title="Spending did not load"
+              (retry)="load()"
+            />
+          } @else if (categoryTotals().length) {
             <div echarts [options]="pieOption()" class="chart"></div>
           } @else {
             <p class="muted">No expenses recorded this month.</p>
@@ -143,6 +182,11 @@ const DARK_CHART: ChartPalette = {
           <mat-card-subtitle>Compared with last month</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
+          @if (booting()) {
+            <fd-page-state kind="loading" title="Loading insights" rows="60,88,72" />
+          } @else if (broke()) {
+            <fd-page-state kind="error" title="Insights did not load" (retry)="load()" />
+          } @else {
           <div class="deltas">
             <div class="delta">
               <span>Expenses</span>
@@ -191,6 +235,7 @@ const DARK_CHART: ChartPalette = {
           } @else {
             <p class="muted">No unusual spending this month.</p>
           }
+          }
         </mat-card-content>
       </mat-card>
 
@@ -203,7 +248,11 @@ const DARK_CHART: ChartPalette = {
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (forecast()?.months?.length) {
+          @if (booting()) {
+            <fd-page-state kind="loading" title="Loading forecast" rows="100,92,84,92" />
+          } @else if (broke()) {
+            <fd-page-state kind="error" title="Forecast did not load" (retry)="load()" />
+          } @else if (forecast()?.months?.length) {
             <div echarts [options]="forecastOption()" class="chart"></div>
           } @else {
             <p class="muted">
@@ -221,6 +270,19 @@ const DARK_CHART: ChartPalette = {
       </mat-card-header>
       <mat-card-content>
         <ul class="recent">
+          @if (booting()) {
+            <li class="state-row">
+              <fd-page-state kind="loading" title="Loading recent activity" rows="80,70,88" />
+            </li>
+          } @else if (broke()) {
+            <li class="state-row">
+              <fd-page-state
+                kind="error"
+                title="Recent activity did not load"
+                (retry)="load()"
+              />
+            </li>
+          } @else {
           @for (tx of recent(); track tx.id) {
             <li>
               <span
@@ -244,6 +306,7 @@ const DARK_CHART: ChartPalette = {
           } @empty {
             <li class="muted">Nothing yet. Add a transaction to see it here.</li>
           }
+          }
         </ul>
       </mat-card-content>
     </mat-card>
@@ -259,6 +322,66 @@ const DARK_CHART: ChartPalette = {
       }
 
       /* Hero */
+      .hero-value.hero-skeleton {
+        display: block;
+        width: min(320px, 74%);
+        height: 3.1rem;
+        margin: 6px 0 8px;
+        border-radius: 8px;
+        background: linear-gradient(
+          90deg,
+          color-mix(in srgb, var(--fd-on-pine) 12%, transparent) 0%,
+          color-mix(in srgb, var(--fd-on-pine) 26%, transparent) 50%,
+          color-mix(in srgb, var(--fd-on-pine) 12%, transparent) 100%
+        );
+        background-size: 200% 100%;
+        animation: fd-hero-shimmer 1.4s ease-in-out infinite;
+      }
+      .hero-value.hero-error {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: clamp(1.4rem, 3vw, 2rem);
+        color: var(--fd-marigold);
+      }
+      .hero-value.hero-error mat-icon {
+        font-size: 1.4rem;
+        width: 1.4rem;
+        height: 1.4rem;
+      }
+      .hero-retry {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 6px 14px;
+        border: 1px solid color-mix(in srgb, var(--fd-on-pine) 40%, transparent);
+        border-radius: 999px;
+        color: var(--fd-on-pine);
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .stat-skeleton {
+        display: inline-block;
+        width: 72px;
+        height: 1rem;
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
+        animation: fd-hero-shimmer 1.4s ease-in-out infinite;
+      }
+      @keyframes fd-hero-shimmer {
+        0% {
+          background-position: 100% 0;
+        }
+        100% {
+          background-position: -100% 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hero-value.hero-skeleton,
+        .stat-skeleton {
+          animation: none;
+        }
+      }
       .hero {
         position: relative;
         display: grid;
@@ -593,6 +716,15 @@ const DARK_CHART: ChartPalette = {
           overflow-wrap: anywhere;
         }
       }
+      /* The loading/error panel lives inside a list row; it must span the row. */
+      .recent li.state-row {
+        display: block;
+        padding: 0;
+        border-bottom: 0;
+      }
+      .recent li.state-row ::ng-deep .state {
+        width: 100%;
+      }
     `,
   ],
 })
@@ -609,6 +741,10 @@ export class Dashboard {
   readonly insights = signal<Insights | null>(null);
   readonly forecast = signal<Forecast | null>(null);
   readonly recent = signal<Transaction[]>([]);
+  /** Nothing has answered yet: show skeletons, never Rp 0. */
+  readonly booting = signal(true);
+  /** Every request failed and there is nothing to show. */
+  readonly broke = signal(false);
 
   readonly monthName = new Date().toLocaleDateString('en-GB', {
     month: 'long',
@@ -785,6 +921,15 @@ export class Dashboard {
   });
 
   constructor() {
+    this.load();
+  }
+
+  /**
+   * Loads the dashboard. Each request is independent, so one failing endpoint
+   * must not blank the whole page; the page only shows its error state when
+   * every request failed or nothing has arrived at all.
+   */
+  load(): void {
     const today = new Date();
     const from = new Date(today.getFullYear(), today.getMonth(), 1)
       .toISOString()
@@ -794,13 +939,71 @@ export class Dashboard {
       .slice(0, 10);
     const range = { from, to };
 
-    this.reports.summary(range).subscribe((s) => this.summary.set(s));
-    this.reports.byCategory(range).subscribe((c) => this.categoryTotals.set(c));
-    this.reports.cashflow(6).subscribe((c) => this.cashflow.set(c));
-    this.reports.insights().subscribe((i) => this.insights.set(i));
-    this.reports.forecast(6).subscribe((f) => this.forecast.set(f));
-    this.accountsApi.list().subscribe((a) => this.accounts.set(a));
-    this.txApi.list({ limit: 5 }).subscribe((res) => this.recent.set(res.items));
+    this.booting.set(true);
+    this.broke.set(false);
+
+    let pending = 7;
+    let failed = 0;
+    const done = (ok: boolean) => {
+      if (!ok) {
+        failed += 1;
+      }
+      pending -= 1;
+      if (pending === 0) {
+        this.booting.set(false);
+        this.broke.set(failed === 7);
+      }
+    };
+
+    this.reports.summary(range).subscribe({
+      next: (s) => {
+        this.summary.set(s);
+        done(true);
+      },
+      error: () => done(false),
+    });
+    this.reports.byCategory(range).subscribe({
+      next: (c) => {
+        this.categoryTotals.set(c);
+        done(true);
+      },
+      error: () => done(false),
+    });
+    this.reports.cashflow(6).subscribe({
+      next: (c) => {
+        this.cashflow.set(c);
+        done(true);
+      },
+      error: () => done(false),
+    });
+    this.reports.insights().subscribe({
+      next: (i) => {
+        this.insights.set(i);
+        done(true);
+      },
+      error: () => done(false),
+    });
+    this.reports.forecast(6).subscribe({
+      next: (f) => {
+        this.forecast.set(f);
+        done(true);
+      },
+      error: () => done(false),
+    });
+    this.accountsApi.list().subscribe({
+      next: (a) => {
+        this.accounts.set(a);
+        done(true);
+      },
+      error: () => done(false),
+    });
+    this.txApi.list({ limit: 5 }).subscribe({
+      next: (res) => {
+        this.recent.set(res.items);
+        done(true);
+      },
+      error: () => done(false),
+    });
   }
 
   delta(value: number | null | undefined): string {

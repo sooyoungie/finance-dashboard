@@ -23,6 +23,46 @@ export interface PublicUser {
 
 const REFRESH_COOKIE = 'refresh_token';
 
+/**
+ * Cookie attributes for the refresh token.
+ *
+ * The web app and the API sit on two different `vercel.app` hosts, which a
+ * browser treats as separate sites. A `SameSite=Lax` cookie is only sent on
+ * same-site requests, so on a hard reload `/auth/refresh` arrived without the
+ * cookie and answered "Missing refresh token", which logged the user out on
+ * every reload. Production therefore defaults to `SameSite=None; Secure`, and
+ * cookies are only sent without `Secure` for local http development.
+ */
+export function refreshCookieOptions(
+  config: ConfigService,
+  expires?: Date,
+): {
+  httpOnly: true;
+  secure: boolean;
+  sameSite: 'lax' | 'strict' | 'none';
+  path: string;
+  expires?: Date;
+} {
+  const isProduction = config.get<string>('NODE_ENV') === 'production';
+  const secureSetting = config.get<string>('COOKIE_SECURE');
+  const sameSiteSetting = config.get<string>('COOKIE_SAMESITE');
+
+  const secure =
+    secureSetting === 'true' || (secureSetting === undefined && isProduction);
+  const sameSite = (sameSiteSetting as 'lax' | 'strict' | 'none' | undefined)
+    ?? (isProduction ? 'none' : 'lax');
+
+  // A browser silently drops `SameSite=None` without `Secure`, so keep the two
+  // settings consistent instead of sending a cookie that never persists.
+  return {
+    httpOnly: true,
+    secure: sameSite === 'none' ? true : secure,
+    sameSite,
+    path: '/',
+    ...(expires ? { expires } : {}),
+  };
+}
+
 export const DEFAULT_CATEGORIES: {
   name: string;
   type: 'income' | 'expense';
@@ -96,16 +136,7 @@ export class AuthService {
         expiresAt,
       },
     });
-    res.cookie(REFRESH_COOKIE, raw, {
-      httpOnly: true,
-      secure: this.config.get<string>('COOKIE_SECURE') === 'true',
-      sameSite: (this.config.get<string>('COOKIE_SAMESITE') as
-        | 'lax'
-        | 'strict'
-        | 'none') ?? 'lax',
-      path: '/',
-      expires: expiresAt,
-    });
+    res.cookie(REFRESH_COOKIE, raw, refreshCookieOptions(this.config, expiresAt));
   }
 
   async register(
@@ -184,7 +215,7 @@ export class AuthService {
         data: { revokedAt: new Date() },
       });
     }
-    res.clearCookie(REFRESH_COOKIE, { path: '/' });
+    res.clearCookie(REFRESH_COOKIE, refreshCookieOptions(this.config));
   }
 
   async me(userId: string): Promise<PublicUser> {

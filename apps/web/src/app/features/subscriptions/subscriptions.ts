@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -15,6 +15,9 @@ import {
 import { CategoriesApi } from '../../core/api/categories.api';
 import { SubscriptionsApi } from '../../core/api/subscriptions.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 import {
   brandInitials,
   FEATURED_BRANDS,
@@ -44,6 +47,7 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
     MatCardModule,
     MatIconModule,
     CurrencyMinorPipe,
+    PageState,
   ],
   template: `
     <div class="page subs-page">
@@ -94,6 +98,16 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
           </header>
 
           <div class="cards">
+            @if (loading()) {
+              <fd-page-state kind="loading" title="Loading your subscriptions" rows="88,70,82" />
+            } @else if (loadError()) {
+              <fd-page-state
+                kind="error"
+                title="Could not load your subscriptions"
+                message="The server did not answer. Nothing was cancelled or charged."
+                (retry)="load()"
+              />
+            } @else {
             @for (sub of subscriptions(); track sub.id) {
               <article
                 class="sub-card"
@@ -175,13 +189,28 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
                 <span>Pick a service on the right and add its amount to start tracking renewals.</span>
               </div>
             }
+            }
           </div>
         </section>
 
+        @if (formOpen()) {
         <aside class="create-wrap" id="new-subscription">
           <mat-card class="create-card">
-            <p class="eyebrow">New subscription</p>
-            <h2>Add a service</h2>
+            <div class="create-head">
+              <div>
+                <p class="eyebrow">New subscription</p>
+                <h2>Add a service</h2>
+              </div>
+              <button
+                mat-icon-button
+                type="button"
+                class="close"
+                aria-label="Close the new subscription form"
+                (click)="closeForm()"
+              >
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
             <p class="form-sub">Pick a logo or type your own. Reminders arrive before the charge.</p>
 
             <div class="picker">
@@ -303,6 +332,7 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
             </form>
           </mat-card>
         </aside>
+        }
       </div>
     </div>
   `,
@@ -319,6 +349,18 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
         margin: 0;
         font-size: 1.3rem;
         font-weight: 600;
+      }
+      .create-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .create-head .eyebrow {
+        margin-bottom: 2px;
+      }
+      .create-head .close {
+        margin: -8px -8px 0 0;
       }
       .form-sub {
         margin: 6px 0 16px;
@@ -358,7 +400,9 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
         place-items: center;
         width: 30px;
         height: 30px;
-        border: 1px solid #e2ddcf;
+        // Brand marks stay on paper in both themes: several are drawn in black
+        // and disappear on a dark tile.
+        border: 1px solid var(--fd-line);
         border-radius: 8px;
         background: #f8f5ec;
       }
@@ -392,10 +436,9 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
         gap: 5px;
       }
       .field label {
-        font-size: 0.64rem;
+        font-size: 0.78rem;
         font-weight: 600;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
+        letter-spacing: 0;
         color: var(--fd-ink-soft);
       }
       .field input,
@@ -485,6 +528,11 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
         .sub-actions {
           padding: 6px 0 8px;
         }
+        // 16px keeps iOS from zooming the page when a field is focused.
+        .field input,
+        .field select {
+          font-size: 16px;
+        }
         .pay {
           font-size: 0.82rem;
         }
@@ -529,19 +577,24 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
     `,
   ],
 })
-export class Subscriptions {
+export class Subscriptions implements OnDestroy {
   private readonly subscriptionsApi = inject(SubscriptionsApi);
   private readonly accountsApi = inject(AccountsApi);
   private readonly categoriesApi = inject(CategoriesApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
 
   readonly featured = FEATURED_BRANDS;
   readonly subscriptions = signal<Subscription[]>([]);
+  readonly formOpen = signal(false);
   readonly reminders = signal<SubscriptionReminder | null>(null);
   readonly accounts = signal<Account[]>([]);
   readonly categories = signal<Category[]>([]);
   readonly selected = signal<string | null>(null);
   readonly busy = signal(false);
   readonly paying = signal<string | null>(null);
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
   readonly error = signal<string | null>(null);
 
   readonly activeCount = computed(
@@ -560,6 +613,38 @@ export class Subscriptions {
     this.accountsApi.list().subscribe((accounts) => this.accounts.set(accounts));
     this.categoriesApi.list().subscribe((categories) => this.categories.set(categories));
     this.load();
+    this.actions.set({
+      label: 'Add a subscription',
+      icon: 'add',
+      run: () => this.openForm(),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
+  }
+
+  /** Closes the panel and clears what was half-typed in it. */
+  closeForm(): void {
+    this.formOpen.set(false);
+    this.selected.set(null);
+    this.form = this.emptyForm();
+    this.error.set(null);
+  }
+
+  /**
+   * On a phone the panel renders below the card list, so opening it at the top
+   * of the page put the form ~1500px below the fold with no sign it existed.
+   * Bring it into view and put the cursor in the first field.
+   */
+  openForm(): void {
+    this.formOpen.set(true);
+    setTimeout(() => {
+      const panel = document.getElementById('new-subscription');
+      panel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const name = document.getElementById('sub-name') as HTMLInputElement | null;
+      name?.focus({ preventScroll: true });
+    }, 80);
   }
 
   brand(name: string): ServiceBrand | null {
@@ -632,9 +717,17 @@ export class Subscriptions {
   }
 
   load(): void {
+    this.loading.set(this.subscriptions().length === 0);
+    this.loadError.set(false);
     this.subscriptionsApi.list().subscribe({
-      next: (items) => this.subscriptions.set(items),
-      error: () => this.error.set('Could not load subscriptions.'),
+      next: (items) => {
+        this.loading.set(false);
+        this.subscriptions.set(items);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
     });
     this.subscriptionsApi.reminders(7).subscribe({
       next: (reminders) => this.reminders.set(reminders),
@@ -664,12 +757,13 @@ export class Subscriptions {
         reminderDays: Number(this.form.reminderDays) || 0,
       })
       .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.selected.set(null);
-          this.form = this.emptyForm();
-          this.load();
-        },
+      next: () => {
+        this.busy.set(false);
+        this.selected.set(null);
+        this.form = this.emptyForm();
+        this.formOpen.set(false);
+        this.load();
+      },
         error: (err) => {
           this.busy.set(false);
           this.error.set(err?.error?.message ?? 'Could not save the subscription.');
@@ -678,13 +772,14 @@ export class Subscriptions {
   }
 
   pay(sub: Subscription): void {
-    if (!confirm(`Mark "${sub.name}" as paid?`)) {
-      return;
-    }
     this.paying.set(sub.id);
     this.subscriptionsApi.pay(sub.id).subscribe({
       next: () => {
         this.paying.set(null);
+        // Paying is recorded on the server and cannot be undone from here, so
+        // the message says what changed rather than offering a button that
+        // would lie.
+        this.feedback.notice(`${sub.name} marked paid for this cycle`);
         this.load();
       },
       error: () => {
@@ -695,10 +790,19 @@ export class Subscriptions {
   }
 
   remove(sub: Subscription): void {
-    if (!confirm(`Delete the subscription "${sub.name}"?`)) {
-      return;
-    }
-    this.subscriptionsApi.remove(sub.id).subscribe(() => this.load());
+    const index = this.subscriptions().indexOf(sub);
+    this.subscriptions.set(this.subscriptions().filter((row) => row.id !== sub.id));
+    this.feedback.offer(
+      `Deleted the ${sub.name} subscription`,
+      () => {
+        this.subscriptionsApi.remove(sub.id).subscribe(() => this.load());
+      },
+      () => {
+        const rows = [...this.subscriptions()];
+        rows.splice(Math.max(0, index), 0, sub);
+        this.subscriptions.set(rows);
+      },
+    );
   }
 
   private emptyForm() {

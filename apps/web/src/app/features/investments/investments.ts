@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,6 +19,9 @@ import {
 } from '../../core/api/api.models';
 import { InvestmentsApi } from '../../core/api/investments.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 
 @Component({
   selector: 'app-investments',
@@ -32,40 +35,62 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    PageState,
   ],
   template: `
     <div class="page">
       <div class="summary">
+        @if (portfolioLoading()) {
+          @for (i of [1, 2, 3]; track i) {
+            <mat-card>
+              <mat-card-content>
+                <span class="label">&nbsp;</span>
+                <span class="value-skeleton" aria-hidden="true"></span>
+              </mat-card-content>
+            </mat-card>
+          }
+        } @else if (portfolio()) {
         <mat-card>
           <mat-card-content>
             <span class="label">Portfolio value</span>
-            <strong>{{ portfolio()?.totalValueMinor | currencyMinor }}</strong>
+            <strong>{{ portfolio()!.totalValueMinor | currencyMinor }}</strong>
           </mat-card-content>
         </mat-card>
         <mat-card>
           <mat-card-content>
             <span class="label">Cost basis</span>
-            <strong>{{ portfolio()?.totalCostMinor | currencyMinor }}</strong>
+            <strong>{{ portfolio()!.totalCostMinor | currencyMinor }}</strong>
           </mat-card-content>
         </mat-card>
         <mat-card>
           <mat-card-content>
             <span class="label">Unrealized gain</span>
             <strong
-              [class.gain]="gain(portfolio()?.totalGainMinor) > 0"
-              [class.loss]="gain(portfolio()?.totalGainMinor) < 0"
+              [class.gain]="gain(portfolio()!.totalGainMinor) > 0"
+              [class.loss]="gain(portfolio()!.totalGainMinor) < 0"
             >
-              {{ portfolio()?.totalGainMinor | currencyMinor }}
-              @if (portfolio(); as pf) {
-                @if (pf.totalGainPct !== null) {
-                  ({{ pf.totalGainPct }}%)
-                }
+              {{ portfolio()!.totalGainMinor | currencyMinor }}
+              @if (portfolio()!.totalGainPct !== null) {
+                ({{ portfolio()!.totalGainPct }}%)
               }
             </strong>
           </mat-card-content>
         </mat-card>
+        } @else {
+        <mat-card>
+          <mat-card-content>
+            <fd-page-state
+              kind="error"
+              title="Could not load your holdings"
+              message="The portfolio did not answer, so no value is shown rather than a misleading zero."
+              (retry)="load()"
+            />
+          </mat-card-content>
+        </mat-card>
+        }
       </div>
 
+      @if (assetFormOpen()) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>Add an asset</mat-card-title>
@@ -89,6 +114,9 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
               </mat-select>
             </mat-form-field>
             <div class="form-actions">
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="assetFormOpen.set(false)">
+                Cancel
+              </button>
               <button mat-flat-button type="submit" [disabled]="busy()">
                 <mat-icon>add</mat-icon>
                 Add asset
@@ -100,12 +128,16 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           }
         </mat-card-content>
       </mat-card>
+      }
 
       <mat-card>
         <mat-card-header>
           <mat-card-title>Holdings</mat-card-title>
         </mat-card-header>
         <mat-card-content>
+          @if (portfolioLoading()) {
+            <fd-page-state kind="loading" rows="80,62,74" />
+          } @else {
           @for (holding of portfolio()?.holdings ?? []; track holding.id) {
             <div class="holding">
               <div class="head">
@@ -156,9 +188,11 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           } @empty {
             <p class="muted">No assets yet. Add one above.</p>
           }
+          }
         </mat-card-content>
       </mat-card>
 
+      @if ((portfolio()?.holdings?.length ?? 0) > 0) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>Record a transaction</mat-card-title>
@@ -215,6 +249,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           </form>
         </mat-card-content>
       </mat-card>
+      }
 
       <mat-card>
         <mat-card-header>
@@ -256,6 +291,34 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
       .label {
         font-size: 0.78rem;
         color: var(--mat-sys-on-surface-variant);
+      }
+      .value-skeleton {
+        display: block;
+        height: 20px;
+        width: 110px;
+        margin-top: 8px;
+        border-radius: 6px;
+        background: linear-gradient(
+          90deg,
+          var(--fd-surface-3) 0%,
+          color-mix(in srgb, var(--fd-surface-3) 55%, var(--fd-line-strong)) 50%,
+          var(--fd-surface-3) 100%
+        );
+        background-size: 200% 100%;
+        animation: fd-shimmer 1.4s ease-in-out infinite;
+      }
+      @keyframes fd-shimmer {
+        0% {
+          background-position: 100% 0;
+        }
+        100% {
+          background-position: -100% 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .value-skeleton {
+          animation: none;
+        }
       }
       .row {
         display: flex;
@@ -330,8 +393,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
         border-bottom: 0;
       }
       .badge {
-        font-size: 0.7rem;
-        text-transform: uppercase;
+        font-size: 0.72rem;
         background: var(--mat-sys-secondary-container);
         color: var(--mat-sys-on-secondary-container);
         border-radius: 999px;
@@ -464,15 +526,19 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     `,
   ],
 })
-export class Investments {
+export class Investments implements OnDestroy {
   private readonly investmentsApi = inject(InvestmentsApi);
   private readonly accountsApi = inject(AccountsApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
 
   readonly portfolio = signal<Portfolio | null>(null);
   readonly transactions = signal<InvestmentTransaction[]>([]);
   readonly accounts = signal<Account[]>([]);
+  readonly assetFormOpen = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly portfolioLoading = signal(true);
 
   readonly txTypes: InvestmentTxType[] = ['buy', 'sell', 'dividend', 'fee'];
 
@@ -491,6 +557,15 @@ export class Investments {
   constructor() {
     this.accountsApi.list().subscribe((accounts) => this.accounts.set(accounts));
     this.load();
+    this.actions.set({
+      label: 'Add an asset',
+      icon: 'add',
+      run: () => this.assetFormOpen.set(true),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
   }
 
   gain(value: string | number | null | undefined): number {
@@ -498,13 +573,21 @@ export class Investments {
   }
 
   load(): void {
-    this.investmentsApi.portfolio().subscribe((p) => {
-      this.portfolio.set(p);
-      if (!this.txForm.assetId && p.holdings.length) {
-        this.txForm.assetId = p.holdings[0].id;
-      }
+    this.portfolioLoading.set(this.portfolio() === null);
+    this.investmentsApi.portfolio().subscribe({
+      next: (p) => {
+        this.portfolioLoading.set(false);
+        this.portfolio.set(p);
+        if (!this.txForm.assetId && p.holdings.length) {
+          this.txForm.assetId = p.holdings[0].id;
+        }
+      },
+      error: () => this.portfolioLoading.set(false),
     });
-    this.investmentsApi.transactions().subscribe((t) => this.transactions.set(t));
+    this.investmentsApi.transactions().subscribe({
+      next: (t) => this.transactions.set(t),
+      error: () => this.transactions.set([]),
+    });
   }
 
   private handle(stream: Observable<unknown>): void {
@@ -536,13 +619,36 @@ export class Investments {
       }),
     );
     this.assetForm = { name: '', tickerOrCode: '', type: this.assetForm.type };
+    this.assetFormOpen.set(false);
   }
 
   removeAsset(holding: Holding): void {
-    if (!confirm(`Delete ${holding.name}? Its investment transactions are deleted too.`)) {
-      return;
+    // This one takes its investment transactions with it, and the server
+    // cascades. Undo only holds the request back inside the six-second offer,
+    // so the copy has to say plainly what a timeout means.
+    const index = this.portfolio()?.holdings.indexOf(holding) ?? -1;
+    const current = this.portfolio();
+    if (current) {
+      this.portfolio.set({
+        ...current,
+        holdings: current.holdings.filter((row) => row.id !== holding.id),
+      });
     }
-    this.handle(this.investmentsApi.removeAsset(holding.id));
+    this.feedback.offer(
+      `Deleted ${holding.name}. Its investment transactions go with it`,
+      () => {
+        this.handle(this.investmentsApi.removeAsset(holding.id));
+      },
+      () => {
+        const snapshot = this.portfolio();
+        if (!snapshot) {
+          return;
+        }
+        const rows = [...snapshot.holdings];
+        rows.splice(Math.max(0, index), 0, holding);
+        this.portfolio.set({ ...snapshot, holdings: rows });
+      },
+    );
   }
 
   addPrice(holding: Holding): void {

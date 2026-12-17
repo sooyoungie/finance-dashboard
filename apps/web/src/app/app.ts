@@ -1,9 +1,106 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { AuthService } from './core/auth/auth.service';
 
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet],
-  template: '<router-outlet />',
+  template: `
+    <a class="skip-link" href="#main" (click)="skipToMain($event)">Skip to content</a>
+    <router-outlet />
+
+    <!-- Shown only while the guard is restoring a session on a hard reload, so
+         the user sees a calm "coming back" screen instead of a white flash. -->
+    @if (auth.restoring()) {
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot-card">
+          <span class="boot-mark" aria-hidden="true"></span>
+          <strong>Fincodi</strong>
+          <span class="boot-note">Restoring your session…</span>
+          <span class="boot-bar" aria-hidden="true"></span>
+        </div>
+      </div>
+    }
+  `,
+  styles: [
+    `
+      .boot {
+        position: fixed;
+        inset: 0;
+        z-index: 900;
+        display: grid;
+        place-items: center;
+        background: var(--fd-paper);
+      }
+      .boot-card {
+        display: grid;
+        justify-items: center;
+        gap: 6px;
+        text-align: center;
+      }
+      .boot-mark {
+        width: 40px;
+        height: 40px;
+        margin-bottom: 6px;
+        border-radius: 12px;
+        background: var(--fd-pine);
+        box-shadow: inset 0 0 0 6px var(--fd-marigold);
+      }
+      .boot-card strong {
+        font-size: 1.1rem;
+        letter-spacing: 0.01em;
+        color: var(--fd-ink);
+      }
+      .boot-note {
+        font-size: 0.82rem;
+        color: var(--fd-ink-soft);
+      }
+      .boot-bar {
+        display: block;
+        width: 132px;
+        height: 4px;
+        margin-top: 14px;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          var(--fd-surface-3) 0%,
+          var(--fd-marigold) 50%,
+          var(--fd-surface-3) 100%
+        );
+        background-size: 200% 100%;
+        animation: fd-boot 1.3s ease-in-out infinite;
+      }
+      @keyframes fd-boot {
+        0% {
+          background-position: 100% 0;
+        }
+        100% {
+          background-position: -100% 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar {
+          animation: none;
+        }
+      }
+    `,
+  ],
 })
-export class App {}
+export class App {
+  readonly auth = inject(AuthService);
+
+  /**
+   * The app is served from `/`, and `<base href="/">` makes a bare `#main`
+   * link resolve to `/#main`, which leaves the current page. So the jump is
+   * done here: focus the main landmark in place, no navigation.
+   */
+  skipToMain(event: Event): void {
+    const main = document.getElementById('main');
+    if (!main) {
+      return;
+    }
+    event.preventDefault();
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: 'start' });
+  }
+}

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
@@ -10,16 +10,27 @@ import {
   RegisterPayload,
 } from './auth.models';
 
+const TOKEN_KEY = 'fd.accessToken';
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly base = `${environment.apiUrl}/auth`;
 
-  /** Access token is kept in memory only; the refresh token lives in an httpOnly cookie. */
-  readonly accessToken = signal<string | null>(null);
+  /**
+   * Access token is kept in memory and mirrored to sessionStorage so a reload
+   * inside the same tab does not throw the user back to the login screen. The
+   * refresh token stays in the httpOnly cookie; it is never read here.
+   */
+  readonly accessToken = signal<string | null>(readToken());
   readonly user = signal<AuthUser | null>(null);
   readonly isAuthenticated = computed(() => this.user() !== null);
+  /** True while the app is trying to restore a session on boot. */
+  readonly restoring = signal(false);
+
+  /** One in-flight refresh, shared, so concurrent 401s rotate the token once. */
+  private refresh$: Observable<{ accessToken: string }> | null = null;
 
   login(credentials: Credentials): Observable<AuthResponse> {
     return this.http
@@ -39,11 +50,24 @@ export class AuthService {
 
   /** Uses the httpOnly refresh cookie to obtain a new access token. */
   refresh(): Observable<{ accessToken: string }> {
-    return this.http
-      .post<{ accessToken: string }>(`${this.base}/refresh`, {}, {
-        withCredentials: true,
-      })
-      .pipe(tap((res) => this.accessToken.set(res.accessToken)));
+    if (!this.refresh$) {
+      this.refresh$ = this.http
+        .post<{ accessToken: string }>(
+          `${this.base}/refresh`,
+          {},
+          { withCredentials: true },
+        )
+        .pipe(
+          tap((res) => this.setToken(res.accessToken)),
+          tap({
+            finalize: () => {
+              this.refresh$ = null;
+            },
+          }),
+          shareReplay({ bufferSize: 1, refCount: false }),
+        );
+    }
+    return this.refresh$;
   }
 
   me(): Observable<AuthUser> {
@@ -60,13 +84,46 @@ export class AuthService {
   }
 
   private setSession(res: AuthResponse): void {
-    this.accessToken.set(res.accessToken);
+    this.setToken(res.accessToken);
     this.user.set(res.user);
+  }
+
+  private setToken(token: string): void {
+    this.accessToken.set(token);
+    writeToken(token);
   }
 
   clearSession(): void {
     this.accessToken.set(null);
     this.user.set(null);
+    this.refresh$ = null;
+    writeToken(null);
     void this.router.navigate(['/login']);
+  }
+}
+
+function readToken(): string | null {
+  if (typeof sessionStorage === 'undefined') {
+    return null;
+  }
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeToken(token: string | null): void {
+  if (typeof sessionStorage === 'undefined') {
+    return;
+  }
+  try {
+    if (token) {
+      sessionStorage.setItem(TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    /* private mode with storage disabled: the in-memory token still works */
   }
 }

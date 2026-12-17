@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -12,6 +12,9 @@ import { AccountsApi } from '../../core/api/accounts.api';
 import { Account, Goal } from '../../core/api/api.models';
 import { GoalsApi } from '../../core/api/goals.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 
 @Component({
   selector: 'app-goals',
@@ -26,9 +29,11 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     MatProgressBarModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    PageState,
   ],
   template: `
     <div class="page">
+      @if (formOpen()) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>New goal</mat-card-title>
@@ -58,6 +63,9 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
               </mat-select>
             </mat-form-field>
             <div class="form-actions">
+              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="formOpen.set(false)">
+                Cancel
+              </button>
               <button mat-flat-button type="submit" [disabled]="busy()">
                 <mat-icon>add</mat-icon>
                 Add goal
@@ -69,12 +77,24 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           }
         </mat-card-content>
       </mat-card>
+      }
 
       <mat-card>
         <mat-card-header>
           <mat-card-title>Your goals</mat-card-title>
         </mat-card-header>
         <mat-card-content>
+          @if (viewState(); as state) {
+            <fd-page-state
+              [kind]="state"
+              [title]="state === 'error' ? 'Could not load your goals' : 'Loading your goals'"
+              [message]="state === 'error'
+                ? 'The server did not answer. Nothing has been lost.'
+                : 'Checking progress against each target.'"
+              [rows]="'76,90,64'"
+              (retry)="load()"
+            />
+          } @else {
           @for (goal of goals(); track goal.id) {
             <div class="goal">
               <div class="head">
@@ -115,6 +135,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
             </div>
           } @empty {
             <p class="muted">No goals yet. Add one above.</p>
+          }
           }
         </mat-card-content>
       </mat-card>
@@ -248,14 +269,19 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     `,
   ],
 })
-export class Goals {
+export class Goals implements OnDestroy {
   private readonly goalsApi = inject(GoalsApi);
   private readonly accountsApi = inject(AccountsApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
 
   readonly goals = signal<Goal[]>([]);
   readonly accounts = signal<Account[]>([]);
+  readonly formOpen = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
 
   form = {
     name: '',
@@ -267,10 +293,37 @@ export class Goals {
   constructor() {
     this.accountsApi.list().subscribe((accounts) => this.accounts.set(accounts));
     this.load();
+    this.actions.set({
+      label: 'Add a goal',
+      icon: 'add',
+      run: () => this.formOpen.set(true),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
   }
 
   load(): void {
-    this.goalsApi.list().subscribe((goals) => this.goals.set(goals));
+    this.loading.set(this.goals().length === 0);
+    this.loadError.set(false);
+    this.goalsApi.list().subscribe({
+      next: (goals) => {
+        this.loading.set(false);
+        this.goals.set(goals);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
+  }
+
+  viewState(): 'loading' | 'error' | null {
+    if (this.loadError()) {
+      return 'error';
+    }
+    return this.loading() ? 'loading' : null;
   }
 
   clamp(value: number): number {
@@ -304,6 +357,7 @@ export class Goals {
         next: () => {
           this.busy.set(false);
           this.form = { name: '', target: null, targetDate: '', linkedAccountId: '' };
+          this.formOpen.set(false);
           this.load();
         },
         error: (err) => {
@@ -314,9 +368,18 @@ export class Goals {
   }
 
   remove(goal: Goal): void {
-    if (!confirm(`Delete the goal "${goal.name}"?`)) {
-      return;
-    }
-    this.goalsApi.remove(goal.id).subscribe(() => this.load());
+    const index = this.goals().indexOf(goal);
+    this.goals.set(this.goals().filter((row) => row.id !== goal.id));
+    this.feedback.offer(
+      `Deleted the goal "${goal.name}"`,
+      () => {
+        this.goalsApi.remove(goal.id).subscribe(() => this.load());
+      },
+      () => {
+        const rows = [...this.goals()];
+        rows.splice(Math.max(0, index), 0, goal);
+        this.goals.set(rows);
+      },
+    );
   }
 }

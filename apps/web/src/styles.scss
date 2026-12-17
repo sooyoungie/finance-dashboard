@@ -306,10 +306,115 @@ mat-card .mat-mdc-card-subtitle {
 }
 
 // ---------------------------------------------------------------------------
+// State surfaces own their full width
+// Every feature drops `fd-page-state` into a grid of cards. Left in a single
+// cell, an error reads as one broken card among healthy ones, and a skeleton
+// looks like a card that forgot to load. Nothing else may sit beside a state
+// message, so each one spans the track.
+// ---------------------------------------------------------------------------
+
+.cards > fd-page-state,
+.grid > fd-page-state,
+.grid > mat-card:has(fd-page-state),
+.list > fd-page-state,
+.summary > fd-page-state,
+.panel > fd-page-state {
+  grid-column: 1 / -1;
+}
+
+// ---------------------------------------------------------------------------
+// One focus ring for the whole app
+// Marigold on dark pine surfaces, pine on light paper. Keyboard only, so a
+// mouse click never shows a ring. Never remove an outline without a
+// replacement: this is the only "where am I" signal keyboard users get.
+// ---------------------------------------------------------------------------
+
+:where(a, button, [tabindex], input, select, textarea, summary, mat-tree-node):focus-visible {
+  outline: 2px solid var(--fd-pine);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+// Inside the pine spine, the phone top bar and the dock the surface is pine or
+// near-black, so the ring flips to marigold. Pine on pine was invisible at
+// 375px, where the top bar and dock are the only chrome there is.
+.spine :where(a, button, [tabindex], summary):focus-visible,
+.topbar :where(a, button, [tabindex]):focus-visible,
+.dock :where(a, button, [tabindex]):focus-visible,
+.sheet :where(a, button, [tabindex]):focus-visible,
+.fd-on-dark :where(a, button, [tabindex]):focus-visible {
+  outline-color: var(--fd-marigold);
+}
+
+// Material buttons already paint a rounded focus overlay; the ring sits just
+// outside the pill instead of cutting through its corner radius.
+.mat-mdc-button-base:focus-visible,
+.mat-mdc-icon-button:focus-visible {
+  outline: 2px solid var(--fd-pine);
+  outline-offset: 2px;
+}
+
+.spine .mat-mdc-button-base:focus-visible,
+.spine .mat-mdc-icon-button:focus-visible,
+.topbar .mat-mdc-button-base:focus-visible,
+.topbar .mat-mdc-icon-button:focus-visible,
+.dock .mat-mdc-button-base:focus-visible {
+  outline-color: var(--fd-marigold);
+}
+
+// A focus ring on a form field belongs to the field outline; adding a second
+// box around the host looks like a rendering bug.
+.mat-mdc-form-field:focus-within {
+  outline: none;
+}
+
+// In the dark theme every surface is near-black, so the pine ring vanished
+// (1.2:1). The ring goes marigold everywhere there; the light theme keeps pine.
+html.dark :where(a, button, [tabindex], input, select, textarea, summary, mat-tree-node):focus-visible,
+html.dark .mat-mdc-button-base:focus-visible,
+html.dark .mat-mdc-icon-button:focus-visible {
+  outline-color: var(--fd-marigold);
+}
+
+// Skip link: first tab stop, hidden until focused.
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--fd-pine);
+  color: var(--fd-on-pine);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform 140ms ease;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline-color: var(--fd-marigold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-link {
+    transition: none;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Mobile pass: readable numbers, touch-sized controls, wrapped text
 // ---------------------------------------------------------------------------
 
 @media (max-width: 640px) {
+  // iOS Safari zooms the whole page when a focused field is under 16px, on
+  // every screen with a form. Raising the field text is the only fix that
+  // survives the automatic zoom, `maximum-scale` is ignored.
+  .mat-mdc-form-field {
+    font-size: 16px;
+  }
+
   mat-card.mat-mdc-card {
     border-radius: 14px;
   }
@@ -355,12 +460,10 @@ mat-card .mat-mdc-card-subtitle {
   border-radius: 999px;
   background: var(--fd-surface-2);
   color: var(--fd-ink-soft);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 500;
   white-space: nowrap;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .fd-badge.good {
@@ -546,10 +649,9 @@ html.dark .fd-badge.warn {
       }
       .eyebrow {
         margin: 0 0 8px;
-        font-size: 0.68rem;
-        font-weight: 600;
-        letter-spacing: 0.16em;
-        text-transform: uppercase;
+        font-size: 0.72rem;
+        font-weight: 500;
+        letter-spacing: 0.01em;
         color: var(--fd-marigold);
       }
       .total {
@@ -582,9 +684,8 @@ html.dark .fd-badge.warn {
         text-align: right;
       }
       .next-label {
-        font-size: 0.66rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.01em;
         color: var(--fd-on-pine-soft);
       }
       .next-charge strong {
@@ -618,6 +719,11 @@ html.dark .fd-badge.warn {
         grid-template-columns: minmax(0, 1fr) 360px;
         gap: 1.25rem;
         align-items: start;
+      }
+      /* With the add form closed there is no second column, so the card list
+         takes the full width instead of leaving an empty 360px gutter. */
+      .layout:not(:has(.create-wrap)) {
+        grid-template-columns: minmax(0, 1fr);
       }
       .list-head {
         display: flex;
@@ -700,9 +806,8 @@ html.dark .fd-badge.warn {
       }
       .titles p {
         margin: 2px 0 0;
-        font-size: 0.7rem;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        font-size: 0.74rem;
+        letter-spacing: 0.01em;
         color: var(--fd-ink-soft);
       }
       .badge {
@@ -710,10 +815,8 @@ html.dark .fd-badge.warn {
         border-radius: 999px;
         background: var(--fd-surface-2);
         color: var(--fd-ink-soft);
-        font-size: 0.62rem;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
+        font-size: 0.72rem;
+        font-weight: 500;
         white-space: nowrap;
       }
       .badge.warn {
@@ -749,9 +852,8 @@ html.dark .fd-badge.warn {
       }
       .facts span {
         display: block;
-        font-size: 0.6rem;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.01em;
         color: var(--fd-ink-soft);
       }
       .facts strong {

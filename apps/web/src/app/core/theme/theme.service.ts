@@ -10,6 +10,13 @@ export class ThemeService {
   readonly theme = signal<Theme>(this.initial());
 
   constructor() {
+    // Older builds saved the choice under `fd.theme`. Drop the leftover so a
+    // stored value can never disagree with the one in use.
+    try {
+      localStorage.removeItem('fd.theme');
+    } catch {
+      // Storage can be blocked; the choice then lives for this tab only.
+    }
     effect(() => {
       const value = this.theme();
       this.document.documentElement.classList.toggle('dark', value === 'dark');

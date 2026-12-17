@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -19,7 +19,10 @@ import {
 import { CategoriesApi } from '../../core/api/categories.api';
 import { RecurringApi } from '../../core/api/recurring.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
 import { TypeToggle } from '../../shared/type-toggle';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 
 @Component({
   selector: 'app-recurring',
@@ -34,10 +37,12 @@ import { TypeToggle } from '../../shared/type-toggle';
     MatSelectModule,
     MatSlideToggleModule,
     CurrencyMinorPipe,
+    PageState,
     TypeToggle,
   ],
   template: `
     <div class="page">
+      @if (formOpen()) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>Recurring rules</mat-card-title>
@@ -103,6 +108,9 @@ import { TypeToggle } from '../../shared/type-toggle';
               <input matInput name="note" [(ngModel)]="form.note" maxlength="280" />
             </mat-form-field>
             <div class="form-actions">
+              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="formOpen.set(false)">
+                Cancel
+              </button>
               <button mat-flat-button type="submit" class="save" [disabled]="busy()">
                 <mat-icon>add</mat-icon>
                 Add rule
@@ -114,6 +122,7 @@ import { TypeToggle } from '../../shared/type-toggle';
           }
         </mat-card-content>
       </mat-card>
+      }
 
       <mat-card>
         <mat-card-header>
@@ -131,6 +140,17 @@ import { TypeToggle } from '../../shared/type-toggle';
           </div>
 
           <ul class="list">
+            @if (viewState(); as state) {
+              <fd-page-state
+                [kind]="state"
+                [title]="state === 'error' ? 'Could not load your rules' : 'Loading your rules'"
+                [message]="state === 'error'
+                  ? 'The server did not answer. Nothing has run in the meantime.'
+                  : 'Checking which bills repeat and when they are next due.'"
+                [rows]="'84,74,88'"
+                (retry)="load()"
+              />
+            } @else {
             @for (rule of rules(); track rule.id) {
               <li [class.inactive]="!rule.isActive">
                 <div class="left">
@@ -166,6 +186,7 @@ import { TypeToggle } from '../../shared/type-toggle';
               </li>
             } @empty {
               <li class="muted">No rules yet. Add one above.</li>
+            }
             }
           </ul>
         </mat-card-content>
@@ -331,16 +352,21 @@ import { TypeToggle } from '../../shared/type-toggle';
     `,
   ],
 })
-export class Recurring {
+export class Recurring implements OnDestroy {
   private readonly recurringApi = inject(RecurringApi);
   private readonly accountsApi = inject(AccountsApi);
   private readonly categoriesApi = inject(CategoriesApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
 
   readonly rules = signal<RecurringRule[]>([]);
   readonly accounts = signal<Account[]>([]);
   readonly categories = signal<Category[]>([]);
+  readonly formOpen = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
   readonly runResult = signal<number | null>(null);
 
   readonly frequencies: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
@@ -371,10 +397,37 @@ export class Recurring {
       this.syncCategory();
     });
     this.load();
+    this.actions.set({
+      label: 'Add a rule',
+      icon: 'add',
+      run: () => this.formOpen.set(true),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
   }
 
   load(): void {
-    this.recurringApi.list().subscribe((rules) => this.rules.set(rules));
+    this.loading.set(this.rules().length === 0);
+    this.loadError.set(false);
+    this.recurringApi.list().subscribe({
+      next: (rules) => {
+        this.loading.set(false);
+        this.rules.set(rules);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
+  }
+
+  viewState(): 'loading' | 'error' | null {
+    if (this.loadError()) {
+      return 'error';
+    }
+    return this.loading() ? 'loading' : null;
   }
 
   setType(type: TransactionType): void {
@@ -411,12 +464,13 @@ export class Recurring {
           : { templateCategoryId: this.form.categoryId }),
       })
       .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.form.amount = null;
-          this.form.note = '';
-          this.load();
-        },
+      next: () => {
+        this.busy.set(false);
+        this.form.amount = null;
+        this.form.note = '';
+        this.formOpen.set(false);
+        this.load();
+      },
         error: (err) => {
           this.busy.set(false);
           this.error.set(err?.error?.message ?? 'Could not save the rule.');
@@ -429,10 +483,19 @@ export class Recurring {
   }
 
   remove(rule: RecurringRule): void {
-    if (!confirm('Delete this recurring rule? Past transactions stay.')) {
-      return;
-    }
-    this.recurringApi.remove(rule.id).subscribe(() => this.load());
+    const index = this.rules().indexOf(rule);
+    this.rules.set(this.rules().filter((row) => row.id !== rule.id));
+    this.feedback.offer(
+      'Rule deleted. Past transactions stay',
+      () => {
+        this.recurringApi.remove(rule.id).subscribe(() => this.load());
+      },
+      () => {
+        const rows = [...this.rules()];
+        rows.splice(Math.max(0, index), 0, rule);
+        this.rules.set(rows);
+      },
+    );
   }
 
   runNow(): void {

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -9,6 +9,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { AccountsApi } from '../../core/api/accounts.api';
 import { Account, AccountType } from '../../core/api/api.models';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 import {
   ACCOUNT_BRANDS,
   AccountBrand,
@@ -27,16 +30,44 @@ import {
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    PageState,
   ],
   template: `
     <div class="page">
+      @if (formOpen()) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>Add account</mat-card-title>
-          <mat-card-subtitle>Pick a provider logo or leave it plain</mat-card-subtitle>
+          <mat-card-subtitle>Name it first, then pick a logo if you want one</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
           <form class="row" (ngSubmit)="create()">
+            <mat-form-field appearance="outline">
+              <mat-label>Name</mat-label>
+              <input matInput name="name" [(ngModel)]="form.name" (ngModelChange)="onNameChange($event)" required />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Type</mat-label>
+              <mat-select name="type" [(ngModel)]="form.type">
+                @for (type of types; track type) {
+                  <mat-option [value]="type">{{ label(type) }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Opening balance (IDR)</mat-label>
+              <input
+                matInput
+                name="opening"
+                type="number"
+                [(ngModel)]="form.opening"
+              />
+            </mat-form-field>
+
+            <!-- The logo is optional and comes after the name: sixteen images
+                 before a single text field made a one-line task look long. -->
             <div class="logo-picker">
               @for (brand of brands; track brand.key) {
                 <button
@@ -63,31 +94,10 @@ import {
               </button>
             </div>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Name</mat-label>
-              <input matInput name="name" [(ngModel)]="form.name" (ngModelChange)="onNameChange($event)" required />
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Type</mat-label>
-              <mat-select name="type" [(ngModel)]="form.type">
-                @for (type of types; track type) {
-                  <mat-option [value]="type">{{ label(type) }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Opening balance (IDR)</mat-label>
-              <input
-                matInput
-                name="opening"
-                type="number"
-                [(ngModel)]="form.opening"
-              />
-            </mat-form-field>
-
             <div class="form-actions">
+              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="formOpen.set(false)">
+                Cancel
+              </button>
               <button mat-flat-button type="submit" [disabled]="!form.name || busy()">
                 <mat-icon>add</mat-icon>
                 Add
@@ -99,8 +109,24 @@ import {
           }
         </mat-card-content>
       </mat-card>
+      }
 
       <div class="grid">
+        @if (viewState(); as state) {
+          <mat-card>
+            <mat-card-content>
+              <fd-page-state
+                [kind]="state"
+                [title]="state === 'error' ? 'Could not load your accounts' : 'Loading your accounts'"
+                [message]="state === 'error'
+                  ? 'The server did not answer. No balances have changed.'
+                  : 'Fetching balances for every account.'"
+                [rows]="'70,88,60'"
+                (retry)="load()"
+              />
+            </mat-card-content>
+          </mat-card>
+        } @else {
         @for (account of accounts(); track account.id) {
           <mat-card>
             <mat-card-content>
@@ -145,6 +171,7 @@ import {
             </mat-card-content>
           </mat-card>
         }
+        }
       </div>
     </div>
   `,
@@ -188,9 +215,7 @@ import {
         margin: 0.15rem 0 0.75rem;
       }
       .type {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        font-size: 0.78rem;
         color: var(--mat-sys-on-surface-variant);
       }
       .balance {
@@ -240,6 +265,8 @@ import {
         width: 34px;
         height: 34px;
         border-radius: 9px;
+        /* A paper tile behind a brand mark. Several provider logos are drawn
+           in black, so this stays light in both themes on purpose. */
         background: #f4f1e8;
       }
       .pick-logo img {
@@ -340,12 +367,17 @@ import {
     `,
   ],
 })
-export class Accounts {
+export class Accounts implements OnDestroy {
   private readonly api = inject(AccountsApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
 
   readonly accounts = signal<Account[]>([]);
+  readonly formOpen = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
   readonly brands = ACCOUNT_BRANDS;
 
   readonly types: AccountType[] = [
@@ -360,6 +392,15 @@ export class Accounts {
 
   constructor() {
     this.load();
+    this.actions.set({
+      label: 'Add an account',
+      icon: 'add',
+      run: () => this.formOpen.set(true),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
   }
 
   label(type: AccountType): string {
@@ -399,7 +440,25 @@ export class Accounts {
   }
 
   load(): void {
-    this.api.list().subscribe((accounts) => this.accounts.set(accounts));
+    this.loading.set(this.accounts().length === 0);
+    this.loadError.set(false);
+    this.api.list().subscribe({
+      next: (accounts) => {
+        this.loading.set(false);
+        this.accounts.set(accounts);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
+  }
+
+  viewState(): 'loading' | 'error' | null {
+    if (this.loadError()) {
+      return 'error';
+    }
+    return this.loading() ? 'loading' : null;
   }
 
   create(): void {
@@ -420,6 +479,7 @@ export class Accounts {
         next: () => {
           this.form = { name: '', type: 'bank', logoKey: '', opening: 0 };
           this.busy.set(false);
+          this.formOpen.set(false);
           this.load();
         },
         error: (err) => {
@@ -430,9 +490,22 @@ export class Accounts {
   }
 
   remove(account: Account): void {
-    if (!confirm(`Delete "${account.name}"? Its transactions are kept but hidden.`)) {
-      return;
-    }
-    this.api.remove(account.id).subscribe(() => this.load());
+    // Deleting an account hides its transactions. That is bigger than a row,
+    // so the offer says exactly what goes away, and it stays open long enough
+    // to read. Undo is complete: the delete only reaches the server once the
+    // offer closes, so the account returns with its transactions attached.
+    const index = this.accounts().indexOf(account);
+    this.accounts.set(this.accounts().filter((row) => row.id !== account.id));
+    this.feedback.offer(
+      `Deleted "${account.name}". Its transactions are kept but hidden`,
+      () => {
+        this.api.remove(account.id).subscribe(() => this.load());
+      },
+      () => {
+        const rows = [...this.accounts()];
+        rows.splice(Math.max(0, index), 0, account);
+        this.accounts.set(rows);
+      },
+    );
   }
 }

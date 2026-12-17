@@ -10,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { ConvertResult, CurrencyRate } from '../../core/api/api.models';
 import { CurrenciesApi } from '../../core/api/currencies.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { friendlyError } from '../../shared/http-error';
 
 /** Currencies pinned to the board, in reading order. */
 const PINNED = [
@@ -280,10 +281,9 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
       }
       .eyebrow {
         margin: 0 0 10px;
-        font-size: 0.68rem;
-        font-weight: 600;
-        letter-spacing: 0.16em;
-        text-transform: uppercase;
+        font-size: 0.72rem;
+        font-weight: 500;
+        letter-spacing: 0.01em;
         color: var(--fd-marigold);
       }
       .hero-line {
@@ -346,6 +346,14 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
           transform: rotate(360deg);
         }
       }
+      /* An endless spin is a vestibular problem, not a decoration. Reduced
+         motion keeps the state visible with a pulse instead. */
+      @media (prefers-reduced-motion: reduce) {
+        .spinning {
+          animation: none;
+          opacity: 0.6;
+        }
+      }
       .fx-grid {
         display: grid;
         grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.85fr);
@@ -373,9 +381,8 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
         padding: 4px 10px;
         border: 1px solid var(--fd-line);
         border-radius: 999px;
-        font-size: 0.7rem;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        font-size: 0.74rem;
+        letter-spacing: 0.01em;
         color: var(--fd-ink-soft);
         white-space: nowrap;
       }
@@ -646,7 +653,7 @@ export class Currencies {
       },
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message ?? 'Could not load stored rates.');
+        this.error.set(friendlyError(err, 'Could not load stored rates.'));
       },
     });
   }
@@ -668,7 +675,7 @@ export class Currencies {
         this.syncing.set(false);
         if (!silent) {
           this.error.set(
-            err?.error?.message ?? 'Frankfurter is unreachable. Stored rates are unchanged.',
+            friendlyError(err, 'Frankfurter is unreachable. Stored rates are unchanged.'),
           );
         }
       },
@@ -693,7 +700,7 @@ export class Currencies {
       },
       error: (err) => {
         this.busy.set(false);
-        this.error.set(err?.error?.message ?? 'Could not save the rate.');
+        this.error.set(friendlyError(err, 'Could not save the rate.'));
       },
     });
   }
@@ -715,7 +722,7 @@ export class Currencies {
       error: (err) => {
         this.busy.set(false);
         this.result.set(null);
-        this.error.set(err?.error?.message ?? 'Could not convert.');
+        this.error.set(friendlyError(err, 'Could not convert.'));
       },
     });
   }

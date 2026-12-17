@@ -330,13 +330,24 @@ export class TransactionsService {
 
   async update(userId: string, id: string, dto: UpdateTransactionDto) {
     const existing = await this.findOne(userId, id);
+    // An edit may change the type. The field that belonged to the old type must
+    // not be carried over, or the domain check rejects the edit: an expense
+    // turned into a transfer would keep its old category, and a transfer turned
+    // into an expense would keep its old destination account.
+    const type = (dto.type ?? existing.type) as Fields['type'];
+    if (type !== 'transfer' && dto.toAccountId !== undefined) {
+      throw new BadRequestException('toAccountId is only allowed for transfers');
+    }
+    if (type === 'transfer' && dto.categoryId !== undefined) {
+      throw new BadRequestException('Transfers cannot have a category');
+    }
     const merged: Fields = {
-      type: (dto.type ?? existing.type) as Fields['type'],
+      type,
       accountId: dto.accountId ?? existing.accountId,
       toAccountId:
-        dto.toAccountId !== undefined ? dto.toAccountId : existing.toAccountId,
+        type === 'transfer' ? (dto.toAccountId ?? existing.toAccountId) : null,
       categoryId:
-        dto.categoryId !== undefined ? dto.categoryId : existing.categoryId,
+        type === 'transfer' ? null : (dto.categoryId ?? existing.categoryId),
     };
     await this.assertValid(userId, merged);
 

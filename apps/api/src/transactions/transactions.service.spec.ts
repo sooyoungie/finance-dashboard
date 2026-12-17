@@ -106,3 +106,69 @@ describe('TransactionsService.create validation', () => {
     expect(data.userId).toBe('u1');
   });
 });
+
+describe('TransactionsService.update when the type changes', () => {
+  const existingExpense = {
+    id: 'tx-1',
+    type: 'expense',
+    accountId: 'acc-1',
+    toAccountId: null,
+    categoryId: 'cat-1',
+  };
+
+  it('turns an expense into a transfer without keeping its category', async () => {
+    const { service, prisma } = makeService();
+    prisma.transaction.findFirst.mockResolvedValue(existingExpense);
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+    prisma.transaction.update.mockResolvedValue({ id: 'tx-1' });
+
+    await service.update('u1', 'tx-1', {
+      type: 'transfer',
+      toAccountId: 'acc-2',
+    });
+
+    const data = prisma.transaction.update.mock.calls[0][0].data;
+    expect(data.type).toBe('transfer');
+    expect(data.toAccountId).toBe('acc-2');
+    expect(data.categoryId).toBeNull();
+  });
+
+  it('turns a transfer into an expense without keeping its destination', async () => {
+    const { service, prisma } = makeService();
+    prisma.transaction.findFirst.mockResolvedValue({
+      id: 'tx-1',
+      type: 'transfer',
+      accountId: 'acc-1',
+      toAccountId: 'acc-2',
+      categoryId: null,
+    });
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+    prisma.category.findFirst.mockResolvedValue({ id: 'cat-1', type: 'expense' });
+    prisma.transaction.update.mockResolvedValue({ id: 'tx-1' });
+
+    await service.update('u1', 'tx-1', {
+      type: 'expense',
+      categoryId: 'cat-1',
+    });
+
+    const data = prisma.transaction.update.mock.calls[0][0].data;
+    expect(data.type).toBe('expense');
+    expect(data.categoryId).toBe('cat-1');
+    expect(data.toAccountId).toBeNull();
+  });
+
+  it('still updates the note on an unchanged type', async () => {
+    const { service, prisma } = makeService();
+    prisma.transaction.findFirst.mockResolvedValue(existingExpense);
+    prisma.account.findFirst.mockResolvedValue({ id: 'acc-1' });
+    prisma.category.findFirst.mockResolvedValue({ id: 'cat-1', type: 'expense' });
+    prisma.transaction.update.mockResolvedValue({ id: 'tx-1' });
+
+    await service.update('u1', 'tx-1', { note: 'Quick add' });
+
+    const data = prisma.transaction.update.mock.calls[0][0].data;
+    expect(data.note).toBe('Quick add');
+    expect(data.categoryId).toBe('cat-1');
+    expect(data.toAccountId).toBeNull();
+  });
+});

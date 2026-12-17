@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -11,6 +11,9 @@ import { Budget, Category } from '../../core/api/api.models';
 import { BudgetsApi } from '../../core/api/budgets.api';
 import { CategoriesApi } from '../../core/api/categories.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { PageState } from '../../shared/page-state';
+import { Feedback } from '../../shared/feedback.service';
+import { PageActions } from '../../core/page-actions';
 
 @Component({
   selector: 'app-budgets',
@@ -24,6 +27,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     MatProgressBarModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    PageState,
   ],
   template: `
     <div class="page">
@@ -40,6 +44,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
             </mat-form-field>
           </div>
 
+          @if (formOpen()) {
           <form class="row" (ngSubmit)="create()">
             <mat-form-field appearance="outline">
               <mat-label>Category</mat-label>
@@ -61,6 +66,9 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
               />
             </mat-form-field>
             <div class="form-actions">
+              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="formOpen.set(false)">
+                Cancel
+              </button>
               <button mat-flat-button type="submit" [disabled]="busy()">
                 <mat-icon>add</mat-icon>
                 Set budget
@@ -70,11 +78,23 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
           @if (error()) {
             <p class="error">{{ error() }}</p>
           }
+          }
         </mat-card-content>
       </mat-card>
 
       <mat-card>
         <mat-card-content>
+          @if (viewState(); as state) {
+            <fd-page-state
+              [kind]="state"
+              [title]="state === 'error' ? 'Could not load your budgets' : 'Loading your budgets'"
+              [message]="state === 'error'
+                ? 'The server did not answer. Your limits are unchanged.'
+                : 'Adding up what each category has used this month.'"
+              [rows]="'88,72,80'"
+              (retry)="load()"
+            />
+          } @else {
           @for (budget of budgets(); track budget.id) {
             <div class="budget">
               <div class="head">
@@ -104,6 +124,7 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
             </div>
           } @empty {
             <p class="muted">No budgets for {{ month() }}. Add one above.</p>
+          }
           }
         </mat-card-content>
       </mat-card>
@@ -233,15 +254,20 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
     `,
   ],
 })
-export class Budgets {
+export class Budgets implements OnDestroy {
   private readonly budgetsApi = inject(BudgetsApi);
   private readonly categoriesApi = inject(CategoriesApi);
+  private readonly feedback = inject(Feedback);
+  private readonly actions = inject(PageActions);
 
   readonly budgets = signal<Budget[]>([]);
   readonly categories = signal<Category[]>([]);
   readonly month = signal(new Date().toISOString().slice(0, 7));
+  readonly formOpen = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
 
   form = { categoryId: '', limit: null as number | null };
 
@@ -255,6 +281,16 @@ export class Budgets {
       this.form.categoryId = categories[0]?.id ?? '';
     });
     this.load();
+    this.actions.set({
+      label: 'Set a budget',
+      icon: 'add',
+      run: () => this.formOpen.set(true),
+    });
+  }
+
+  ngOnDestroy(): void {
+    // The head action belongs to this page, not to the shell.
+    this.actions.clear();
   }
 
   setMonth(month: string): void {
@@ -265,7 +301,25 @@ export class Budgets {
   }
 
   load(): void {
-    this.budgetsApi.list(this.month()).subscribe((budgets) => this.budgets.set(budgets));
+    this.loading.set(this.budgets().length === 0);
+    this.loadError.set(false);
+    this.budgetsApi.list(this.month()).subscribe({
+      next: (budgets) => {
+        this.loading.set(false);
+        this.budgets.set(budgets);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
+  }
+
+  viewState(): 'loading' | 'error' | null {
+    if (this.loadError()) {
+      return 'error';
+    }
+    return this.loading() ? 'loading' : null;
   }
 
   clamp(value: number): number {
@@ -285,6 +339,9 @@ export class Budgets {
         next: () => {
           this.busy.set(false);
           this.form.limit = null;
+          // The form folds away once the limit is saved; the page goes back to
+          // showing what each category has used this month.
+          this.formOpen.set(false);
           this.load();
         },
         error: (err) => {
@@ -295,9 +352,18 @@ export class Budgets {
   }
 
   remove(budget: Budget): void {
-    if (!confirm(`Remove the ${budget.categoryName} budget?`)) {
-      return;
-    }
-    this.budgetsApi.remove(budget.id).subscribe(() => this.load());
+    const index = this.budgets().indexOf(budget);
+    this.budgets.set(this.budgets().filter((row) => row.id !== budget.id));
+    this.feedback.offer(
+      `Removed the ${budget.categoryName} budget`,
+      () => {
+        this.budgetsApi.remove(budget.id).subscribe(() => this.load());
+      },
+      () => {
+        const rows = [...this.budgets()];
+        rows.splice(Math.max(0, index), 0, budget);
+        this.budgets.set(rows);
+      },
+    );
   }
 }
