@@ -45,7 +45,7 @@ import { PageActions } from '../../core/page-actions';
           </div>
 
           @if (formOpen()) {
-          <form class="row" (ngSubmit)="create()">
+          <form class="row" (ngSubmit)="create()" id="budget-form">
             <mat-form-field appearance="outline">
               <mat-label>Category</mat-label>
               <mat-select [(ngModel)]="form.categoryId" name="category" required>
@@ -284,8 +284,23 @@ export class Budgets implements OnDestroy {
     this.actions.set({
       label: 'Set a budget',
       icon: 'add',
-      run: () => this.formOpen.set(true),
+      run: () => this.openForm(),
     });
+  }
+
+  /**
+   * Opens the limit form from the page head and brings it into view. The card
+   * holding it sits above the list, so on a phone the head button would
+   * otherwise look like it did nothing.
+   */
+  openForm(): void {
+    this.formOpen.set(true);
+    setTimeout(() => {
+      const form = document.getElementById('budget-form');
+      form?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const category = form?.querySelector('mat-select');
+      (category as HTMLElement | null)?.focus({ preventScroll: true });
+    }, 80);
   }
 
   ngOnDestroy(): void {

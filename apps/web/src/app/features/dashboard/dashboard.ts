@@ -1,28 +1,29 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
-import {
-  GridComponent,
-  LegendComponent,
-  TooltipComponent,
-} from 'echarts/components';
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
 import { AccountsApi } from '../../core/api/accounts.api';
+import { BudgetsApi } from '../../core/api/budgets.api';
 import {
   Account,
+  Budget,
   CashflowPoint,
   CategoryTotal,
   Forecast,
   Insights,
+  Subscription,
   Summary,
   Transaction,
 } from '../../core/api/api.models';
+import { SubscriptionsApi } from '../../core/api/subscriptions.api';
+import { PageActions } from '../../core/page-actions';
 import { ReportsApi } from '../../core/api/reports.api';
 import { TransactionsApi } from '../../core/api/transactions.api';
 import { ThemeService } from '../../core/theme/theme.service';
@@ -87,61 +88,184 @@ const DARK_CHART: ChartPalette = {
     PageState,
   ],
   template: `
-    <section class="hero">
-      <div class="hero-main">
-        <div class="hero-top">
-          <span class="hero-label">Total balance</span>
-          <span class="hero-month">{{ monthName }}</span>
+    @if (!booting() && !broke() && !failed.insights) {
+      <p class="lede">{{ headline() }}</p>
+    }
+
+    @if (broke()) {
+      <fd-page-state
+        kind="error"
+        title="Overview did not load"
+        message="None of the report servers answered, so there is nothing to show. Your numbers have not changed."
+        (retry)="load()"
+      />
+    } @else {
+      <section class="answer">
+        <div class="answer-left">
+          @if (booting()) {
+            <strong class="answer-value answer-skeleton" aria-hidden="true"></strong>
+          } @else if (failed.accounts && accounts().length === 0) {
+            <strong class="answer-value answer-error">
+              <mat-icon aria-hidden="true">cloud_off</mat-icon>
+              Couldn't load
+            </strong>
+            <span class="answer-sub">Your balance is unknown, not zero.</span>
+            <button class="retry-link" type="button" (click)="load()">Try again</button>
+          } @else if (failed.accounts) {
+            <strong class="answer-value stale" title="Could not refresh your accounts">
+              {{ totalBalance() | currencyMinor }}
+            </strong>
+            <span class="answer-sub stale-note"
+              >Could not refresh, showing your last known total.</span
+            >
+            <button class="retry-link" type="button" (click)="load()">Try again</button>
+          } @else {
+            <strong class="answer-value" [class.negative]="totalBalance() < 0">
+              {{ totalBalance() | currencyMinor }}
+            </strong>
+            <span class="answer-sub">
+              Across {{ accounts().length }} account{{ accounts().length === 1 ? '' : 's' }}
+            </span>
+          }
+          @if (!booting() && !failed.accounts && accountsLine()) {
+            <div class="answer-accounts">{{ accountsLine() }}</div>
+          }
         </div>
-        @if (booting()) {
-          <strong class="hero-value hero-skeleton" aria-hidden="true"></strong>
-        } @else if (broke()) {
-          <strong class="hero-value hero-error">
-            <mat-icon aria-hidden="true">cloud_off</mat-icon>
-            Couldn't load
-          </strong>
-          <a class="hero-retry" role="button" tabindex="0" (click)="load()" (keyup.enter)="load()">
-            Try again
-          </a>
-        } @else {
-          <strong class="hero-value" [class.negative]="totalBalance() < 0">
-            {{ totalBalance() | currencyMinor }}
-          </strong>
-          <span class="hero-note">
-            Across {{ accounts().length }} account{{
-              accounts().length === 1 ? '' : 's'
-            }}
-          </span>
-        }
-      </div>
-      <dl class="hero-stats">
-        @for (stat of monthStats(); track stat.label) {
-          <div>
-            <dt>{{ stat.label }}</dt>
-            <dd [class.negative]="stat.negative">
+        <dl class="answer-right">
+          <div class="flow-row">
+            <dt>Income this month</dt>
+            <dd class="up">
               @if (booting()) {
                 <span class="stat-skeleton" aria-hidden="true"></span>
-              } @else if (broke()) {
-                <span class="muted">—</span>
+              } @else if (failed.summary) {
+                <span class="stale-note" title="Could not refresh this month">stale</span>
               } @else {
-                {{ stat.value | currencyMinor }}
+                {{ num(summary()?.incomeMinor) > 0 ? '+' : ''
+                }}{{ summary()?.incomeMinor | currencyMinor }}
               }
             </dd>
           </div>
-        }
-      </dl>
-    </section>
+          <div class="flow-row">
+            <dt>Expenses this month</dt>
+            <dd class="down">
+              @if (booting()) {
+                <span class="stat-skeleton" aria-hidden="true"></span>
+              } @else if (failed.summary) {
+                <span class="stale-note" title="Could not refresh this month">stale</span>
+              } @else {
+                -{{ summary()?.expenseMinor | currencyMinor }}
+              }
+            </dd>
+          </div>
+          <div class="flow-row">
+            <dt>Net</dt>
+            <dd [class.down]="num(summary()?.netMinor) < 0">
+              @if (booting()) {
+                <span class="stat-skeleton" aria-hidden="true"></span>
+              } @else if (failed.summary) {
+                <span class="stale-note" title="Could not refresh this month">stale</span>
+              } @else {
+                {{ num(summary()?.netMinor) > 0 ? '+' : ''
+                }}{{ summary()?.netMinor | currencyMinor }}
+              }
+            </dd>
+          </div>
+        </dl>
+      </section>
+    }
 
-    <section class="grid">
-      <mat-card class="wide">
+    <div class="cols">
+      <mat-card class="attention-card">
         <mat-card-header>
-          <mat-card-title>Cashflow</mat-card-title>
-          <mat-card-subtitle>Last 6 months</mat-card-subtitle>
+          <mat-card-title>Needs a look</mat-card-title>
+          <mat-card-subtitle>
+            {{
+              needsLook() === 0
+                ? 'Nothing needs you right now'
+                : needsLook() + (needsLook() === 1 ? ' thing' : ' things')
+            }}
+          </mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          @if (booting()) {
+            <fd-page-state kind="loading" title="Checking what needs you" rows="84,72,88" />
+          } @else {
+            <ul class="attention">
+              @for (b of watchedBudgets(); track b.id) {
+                <li>
+                  <span class="mark" [class.warn]="b.percentUsed >= 90">!</span>
+                  <div>
+                    {{ b.categoryName }} budget is {{ b.percentUsed }}% used
+                    <small>
+                      {{ b.spentMinor | currencyMinor }} of {{ b.limitMinor | currencyMinor }},
+                      {{ daysLeftInMonth() }} days left in the month
+                    </small>
+                  </div>
+                  <b>{{ b.remainingMinor | currencyMinor }} left</b>
+                </li>
+              }
+              @for (s of upcomingBills(); track s.id) {
+                <li>
+                  <span class="mark info" aria-hidden="true">&#8226;</span>
+                  <div>
+                    {{ s.name }} charges
+                    {{ s.daysUntil === 0 ? 'today' : 'in ' + s.daysUntil + ' days' }}
+                    <small
+                      >{{ s.nextPaymentOn | date: 'mediumDate' }} from
+                      {{ s.accountName || 'your account' }}</small
+                    >
+                  </div>
+                  <b>{{ s.amountMinor | currencyMinor }}</b>
+                </li>
+              }
+              @for (a of overdrawn(); track a.id) {
+                <li>
+                  <span class="mark warn">!</span>
+                  <div>
+                    {{ a.name }} is overdrawn
+                    <small>Top it up before the next payment leaves the account</small>
+                  </div>
+                  <b>{{ a.balanceMinor | currencyMinor }}</b>
+                </li>
+              }
+              @if (needsLook() === 0) {
+                <li class="quiet">
+                  <span class="mark info">&#10003;</span>
+                  <div>All budgets healthy, nothing due this week</div>
+                </li>
+              }
+              @if (failed.accounts || failed.budgets || failed.subscriptions) {
+                <li class="quiet incomplete">
+                  <span class="mark info">?</span>
+                  <div>
+                    This list may be incomplete
+                    <small>
+                      {{ failed.budgets ? 'Budgets' : ''
+                      }}{{ failed.budgets && (failed.accounts || failed.subscriptions) ? ', ' : ''
+                      }}{{ failed.accounts ? 'accounts' : ''
+                      }}{{ failed.accounts && failed.subscriptions ? ' and ' : ''
+                      }}{{ failed.subscriptions ? 'bills' : '' }} did not load.
+                    </small>
+                  </div>
+                  <button class="retry-link inline" type="button" (click)="load()">
+                    Try again
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card>
+        <mat-card-header>
+          <mat-card-title>Six month cashflow</mat-card-title>
+          <mat-card-subtitle>Where the money moved</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
           @if (booting()) {
             <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
-          } @else if (broke()) {
+          } @else if (failed.cashflow) {
             <fd-page-state
               kind="error"
               title="Cashflow did not load"
@@ -153,7 +277,9 @@ const DARK_CHART: ChartPalette = {
           }
         </mat-card-content>
       </mat-card>
+    </div>
 
+    <section class="grid">
       <mat-card>
         <mat-card-header>
           <mat-card-title>Spending by category</mat-card-title>
@@ -162,12 +288,8 @@ const DARK_CHART: ChartPalette = {
         <mat-card-content>
           @if (booting()) {
             <fd-page-state kind="loading" title="Loading categories" rows="72,96,60" />
-          } @else if (broke()) {
-            <fd-page-state
-              kind="error"
-              title="Spending did not load"
-              (retry)="load()"
-            />
+          } @else if (failed.categories) {
+            <fd-page-state kind="error" title="Spending did not load" (retry)="load()" />
           } @else if (categoryTotals().length) {
             <div echarts [options]="pieOption()" class="chart"></div>
           } @else {
@@ -184,57 +306,49 @@ const DARK_CHART: ChartPalette = {
         <mat-card-content>
           @if (booting()) {
             <fd-page-state kind="loading" title="Loading insights" rows="60,88,72" />
-          } @else if (broke()) {
+          } @else if (failed.insights) {
             <fd-page-state kind="error" title="Insights did not load" (retry)="load()" />
           } @else {
-          <div class="deltas">
-            <div class="delta">
-              <span>Expenses</span>
-              <strong
-                [class.alert]="
-                  (insights()?.monthOverMonth?.expenseChangePct ?? 0) > 0
-                "
-              >
-                {{ delta(insights()?.monthOverMonth?.expenseChangePct) }}
-              </strong>
+            <div class="deltas">
+              <div class="delta">
+                <span>Expenses</span>
+                <strong [class.alert]="(insights()?.monthOverMonth?.expenseChangePct ?? 0) > 0">
+                  {{ delta(insights()?.monthOverMonth?.expenseChangePct) }}
+                </strong>
+              </div>
+              <div class="delta">
+                <span>Income</span>
+                <strong [class.alert]="(insights()?.monthOverMonth?.incomeChangePct ?? 0) < 0">
+                  {{ delta(insights()?.monthOverMonth?.incomeChangePct) }}
+                </strong>
+              </div>
             </div>
-            <div class="delta">
-              <span>Income</span>
-              <strong
-                [class.alert]="
-                  (insights()?.monthOverMonth?.incomeChangePct ?? 0) < 0
-                "
-              >
-                {{ delta(insights()?.monthOverMonth?.incomeChangePct) }}
-              </strong>
-            </div>
-          </div>
 
-          @if (insights()?.topCategory; as top) {
-            <p class="top-cat">
-              Top category
-              <strong>{{ top.categoryName }}</strong>
-              <span>{{ top.currentMinor | currencyMinor }}</span>
-            </p>
-          }
+            @if (insights()?.topCategory; as top) {
+              <p class="top-cat">
+                Top category
+                <strong>{{ top.categoryName }}</strong>
+                <span>{{ top.currentMinor | currencyMinor }}</span>
+              </p>
+            }
 
-          @if (insights()?.unusualCategories?.length) {
-            <p class="label">Higher than usual</p>
-            <ul class="unusual">
-              @for (item of insights()!.unusualCategories; track item.categoryId) {
-                <li>
-                  <span class="dot" [style.background]="item.color || '#90a4ae'"></span>
-                  <strong>{{ item.categoryName }}</strong>
-                  <span class="meta">
-                    {{ item.currentMinor | currencyMinor }} vs usual
-                    {{ item.averageMinor | currencyMinor }} (+{{ item.changePct }}%)
-                  </span>
-                </li>
-              }
-            </ul>
-          } @else {
-            <p class="muted">No unusual spending this month.</p>
-          }
+            @if (insights()?.unusualCategories?.length) {
+              <p class="label">Higher than usual</p>
+              <ul class="unusual">
+                @for (item of insights()!.unusualCategories; track item.categoryId) {
+                  <li>
+                    <span class="dot" [style.background]="item.color || '#90a4ae'"></span>
+                    <strong>{{ item.categoryName }}</strong>
+                    <span class="meta">
+                      {{ item.currentMinor | currencyMinor }} vs usual
+                      {{ item.averageMinor | currencyMinor }} (+{{ item.changePct }}%)
+                    </span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted">No unusual spending this month.</p>
+            }
           }
         </mat-card-content>
       </mat-card>
@@ -250,14 +364,12 @@ const DARK_CHART: ChartPalette = {
         <mat-card-content>
           @if (booting()) {
             <fd-page-state kind="loading" title="Loading forecast" rows="100,92,84,92" />
-          } @else if (broke()) {
+          } @else if (failed.forecast) {
             <fd-page-state kind="error" title="Forecast did not load" (retry)="load()" />
           } @else if (forecast()?.months?.length) {
             <div echarts [options]="forecastOption()" class="chart"></div>
           } @else {
-            <p class="muted">
-              Add a few months of transactions and the projection appears here.
-            </p>
+            <p class="muted">Add a few months of transactions and the projection appears here.</p>
           }
         </mat-card-content>
       </mat-card>
@@ -274,38 +386,33 @@ const DARK_CHART: ChartPalette = {
             <li class="state-row">
               <fd-page-state kind="loading" title="Loading recent activity" rows="80,70,88" />
             </li>
-          } @else if (broke()) {
+          } @else if (failed.recent) {
             <li class="state-row">
-              <fd-page-state
-                kind="error"
-                title="Recent activity did not load"
-                (retry)="load()"
-              />
+              <fd-page-state kind="error" title="Recent activity did not load" (retry)="load()" />
             </li>
           } @else {
-          @for (tx of recent(); track tx.id) {
-            <li>
-              <span
-                class="tx-dot"
-                [style.background]="tx.category?.color || 'var(--fd-line-strong)'"
-              ></span>
-              <div class="tx-main">
-                <strong>{{
-                  tx.category?.name ||
-                    (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized')
-                }}</strong>
-                <span class="meta">
-                  {{ tx.occurredOn | date: 'mediumDate' }} · {{ tx.account.name }}
+            @for (tx of recent(); track tx.id) {
+              <li>
+                <span
+                  class="tx-dot"
+                  [style.background]="tx.category?.color || 'var(--fd-line-strong)'"
+                ></span>
+                <div class="tx-main">
+                  <strong>{{
+                    tx.category?.name || (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized')
+                  }}</strong>
+                  <span class="meta">
+                    {{ tx.occurredOn | date: 'mediumDate' }} &#183; {{ tx.account.name }}
+                  </span>
+                </div>
+                <span class="amount" [class.income]="tx.type === 'income'">
+                  {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''
+                  }}{{ tx.amountMinor | currencyMinor }}
                 </span>
-              </div>
-              <span class="amount" [class.income]="tx.type === 'income'">
-                {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''
-                }}{{ tx.amountMinor | currencyMinor }}
-              </span>
-            </li>
-          } @empty {
-            <li class="muted">Nothing yet. Add a transaction to see it here.</li>
-          }
+              </li>
+            } @empty {
+              <li class="muted">Nothing yet. Add a transaction to see it here.</li>
+            }
           }
         </ul>
       </mat-card-content>
@@ -321,8 +428,72 @@ const DARK_CHART: ChartPalette = {
         gap: 20px;
       }
 
-      /* Hero */
-      .hero-value.hero-skeleton {
+      /* Answer panel: one pine surface that answers "how much is mine" */
+      .lede {
+        margin: -14px 0 0;
+        max-width: 60ch;
+        font-size: 0.92rem;
+        color: var(--fd-ink-soft);
+      }
+      .answer-error {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--fd-marigold);
+        font-size: clamp(1.4rem, 3vw, 2rem);
+      }
+      .answer-error mat-icon {
+        font-size: 1.4rem;
+        width: 1.4rem;
+        height: 1.4rem;
+      }
+      .answer {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        gap: 0;
+        border-radius: 20px;
+        background: var(--fd-pine);
+        color: var(--fd-on-pine);
+        overflow: hidden;
+      }
+      .answer-left {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 26px 28px 24px;
+        min-width: 0;
+      }
+      .answer-label {
+        font-size: 0.78rem;
+        color: var(--fd-on-pine-soft);
+      }
+      .answer-value {
+        display: block;
+        font-family: var(--fd-font-display);
+        font-size: clamp(2.2rem, 4vw, 3.2rem);
+        font-weight: 600;
+        letter-spacing: -0.045em;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .answer-value.negative {
+        color: #f2b3a3;
+      }
+      .answer-sub {
+        font-size: 0.8rem;
+        color: var(--fd-on-pine-soft);
+      }
+      .answer-accounts {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid color-mix(in srgb, var(--fd-on-pine) 16%, transparent);
+        font-size: 0.76rem;
+        color: var(--fd-on-pine-soft);
+        font-variant-numeric: tabular-nums;
+        line-height: 1.7;
+      }
+      .answer-skeleton {
         display: block;
         width: min(320px, 74%);
         height: 3.1rem;
@@ -336,29 +507,6 @@ const DARK_CHART: ChartPalette = {
         );
         background-size: 200% 100%;
         animation: fd-hero-shimmer 1.4s ease-in-out infinite;
-      }
-      .hero-value.hero-error {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: clamp(1.4rem, 3vw, 2rem);
-        color: var(--fd-marigold);
-      }
-      .hero-value.hero-error mat-icon {
-        font-size: 1.4rem;
-        width: 1.4rem;
-        height: 1.4rem;
-      }
-      .hero-retry {
-        display: inline-block;
-        margin-top: 10px;
-        padding: 6px 14px;
-        border: 1px solid color-mix(in srgb, var(--fd-on-pine) 40%, transparent);
-        border-radius: 999px;
-        color: var(--fd-on-pine);
-        font-size: 0.82rem;
-        font-weight: 600;
-        cursor: pointer;
       }
       .stat-skeleton {
         display: inline-block;
@@ -377,107 +525,142 @@ const DARK_CHART: ChartPalette = {
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .hero-value.hero-skeleton,
+        .answer-skeleton,
         .stat-skeleton {
           animation: none;
         }
       }
-      .hero {
-        position: relative;
+      .answer-right {
         display: grid;
-        grid-template-columns: 1.15fr 1fr;
-        gap: 28px;
-        padding: 30px 30px 34px;
-        border-radius: 20px;
-        background: var(--fd-pine);
-        color: var(--fd-on-pine);
-        overflow: hidden;
+        grid-template-rows: repeat(3, auto);
+        align-content: center;
+        gap: 0;
+        margin: 0;
+        padding: 22px 26px;
+        border-left: 1px solid color-mix(in srgb, var(--fd-on-pine) 18%, transparent);
       }
-      .hero::after {
-        content: '';
-        position: absolute;
-        left: 30px;
-        right: 30px;
-        bottom: 0;
-        height: 9px;
-        border-top: 1px solid color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
-        background-image: repeating-linear-gradient(
-          to right,
-          color-mix(in srgb, var(--fd-on-pine) 20%, transparent) 0 1px,
-          transparent 1px 16px
-        );
-        background-size: 100% 5px;
-        background-position: left top;
-        background-repeat: no-repeat;
-      }
-      .hero-main {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-width: 0;
-      }
-      .hero-top {
-        display: flex;
+      .flow-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
         align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
+        gap: 10px;
+        padding: 9px 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--fd-on-pine) 14%, transparent);
       }
-      .hero-label {
-        font-size: 0.82rem;
+      .flow-row:last-child {
+        border-bottom: 0;
+      }
+      .flow-row dt {
+        font-size: 0.8rem;
         color: var(--fd-on-pine-soft);
       }
-      .hero-month {
-        font-size: 0.75rem;
+      .flow-row dd {
+        margin: 0;
+        font-family: var(--fd-font-display);
+        font-size: 1.02rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+      .flow-row dd.up {
+        color: #9fd3ae;
+      }
+      .flow-row dd.down {
+        color: #f0b3a3;
+      }
+      .stale {
+        opacity: 0.75;
+      }
+      .stale-note {
+        font-size: 0.78rem;
         color: var(--fd-marigold);
       }
-      .hero-value {
-        font-family: var(--fd-font-display);
-        font-size: clamp(2.1rem, 4vw, 3.4rem);
+      .retry-link {
+        align-self: flex-start;
+        margin-top: 8px;
+        padding: 6px 14px;
+        border: 1px solid color-mix(in srgb, var(--fd-on-pine) 40%, transparent);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--fd-on-pine);
+        font-size: 0.82rem;
         font-weight: 600;
-        letter-spacing: -0.045em;
-        line-height: 1;
-        font-variant-numeric: tabular-nums;
-        overflow-wrap: anywhere;
+        cursor: pointer;
       }
-      .hero-value.negative {
-        color: #f2b3a3;
-      }
-      .hero-note {
-        font-size: 0.78rem;
-        color: var(--fd-on-pine-soft);
-      }
-      .hero-stats {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 18px;
+      .retry-link.inline {
+        align-self: center;
         margin: 0;
-        align-content: end;
+        padding: 5px 12px;
+        border-color: var(--fd-line-strong);
+        color: var(--fd-ink);
+        font-size: 0.78rem;
       }
-      .hero-stats dt {
-        font-size: 0.72rem;
-        color: var(--fd-on-pine-soft);
-      }
-      .hero-stats dd {
-        margin: 4px 0 0;
-        font-size: 0.98rem;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .hero-stats dd.negative {
-        color: #f2b3a3;
-      }
-      .hero-stats > div {
-        padding-top: 12px;
-        border-top: 1px solid color-mix(in srgb, var(--fd-on-pine) 18%, transparent);
+      .attention li.incomplete {
+        color: var(--fd-ink);
       }
 
-      /* Grid */
+      /* Two-column band: needs-a-look beside the cashflow strip */
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        gap: 20px;
+        align-items: stretch;
+      }
+
+      /* Needs-a-look list */
+      .attention {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .attention li {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 4px;
+        border-bottom: 1px solid var(--fd-line);
+        font-size: 0.87rem;
+      }
+      .attention li:last-child {
+        border-bottom: 0;
+      }
+      .attention li.quiet {
+        color: var(--fd-ink-soft);
+      }
+      .attention small {
+        display: block;
+        margin-top: 2px;
+        font-size: 0.76rem;
+        color: var(--fd-ink-soft);
+      }
+      .attention > li > b {
+        font-variant-numeric: tabular-nums;
+        font-size: 0.86rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        background: color-mix(in srgb, var(--fd-ink-soft) 16%, transparent);
+        color: var(--fd-ink-soft);
+      }
+      .mark.warn {
+        background: var(--fd-marigold);
+        color: #241a05;
+      }
+
+      /* The older grid: charts and the recent list */
       .grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 20px;
       }
       .wide {
@@ -624,50 +807,35 @@ const DARK_CHART: ChartPalette = {
       }
 
       @media (max-width: 1100px) {
+        .cols,
         .grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .wide {
+          grid-column: auto;
         }
       }
       @media (max-width: 780px) {
         :host {
           gap: 14px;
         }
-        .hero {
+        .answer {
           grid-template-columns: 1fr;
-          gap: 20px;
-          padding: 22px 18px 26px;
           border-radius: 16px;
         }
-        .hero::after {
-          left: 18px;
-          right: 18px;
+        .answer-left {
+          padding: 22px 18px 18px;
         }
-        .hero-value {
+        .answer-right {
+          border-left: 0;
+          border-top: 1px solid color-mix(in srgb, var(--fd-on-pine) 18%, transparent);
+          padding: 14px 18px 18px;
+        }
+        .answer-value {
           font-size: clamp(2.2rem, 11vw, 2.9rem);
         }
-        .hero-stats {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 10px;
-        }
-        .hero-stats > div {
-          display: block;
-          padding-top: 8px;
-        }
-        .hero-stats dd {
-          font-size: 0.86rem;
-          overflow-wrap: anywhere;
-        }
-        .hero-label,
-        .hero-note,
-        .hero-month {
-          font-size: 0.74rem;
-        }
-        .grid {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 14px;
-        }
-        .wide {
-          grid-column: auto;
+        .answer-accounts {
+          line-height: 1.8;
         }
         .chart {
           height: 210px;
@@ -728,11 +896,14 @@ const DARK_CHART: ChartPalette = {
     `,
   ],
 })
-export class Dashboard {
+export class Dashboard implements OnDestroy {
   private readonly reports = inject(ReportsApi);
   private readonly accountsApi = inject(AccountsApi);
   private readonly txApi = inject(TransactionsApi);
+  private readonly budgetsApi = inject(BudgetsApi);
+  private readonly subscriptionsApi = inject(SubscriptionsApi);
   private readonly theme = inject(ThemeService);
+  private readonly actions = inject(PageActions);
 
   readonly summary = signal<Summary | null>(null);
   readonly accounts = signal<Account[]>([]);
@@ -741,6 +912,25 @@ export class Dashboard {
   readonly insights = signal<Insights | null>(null);
   readonly forecast = signal<Forecast | null>(null);
   readonly recent = signal<Transaction[]>([]);
+  readonly budgets = signal<Budget[]>([]);
+  readonly subscriptions = signal<Subscription[]>([]);
+  /**
+   * One flag per request, not one for the whole page. A single dead endpoint
+   * used to leave every other card showing empty-state copy with no retry,
+   * because the page only went into its error state when all seven failed.
+   */
+  readonly failed = {
+    summary: false,
+    accounts: false,
+    categories: false,
+    cashflow: false,
+    insights: false,
+    forecast: false,
+    recent: false,
+    budgets: false,
+    subscriptions: false,
+  };
+
   /** Nothing has answered yet: show skeletons, never Rp 0. */
   readonly booting = signal(true);
   /** Every request failed and there is nothing to show. */
@@ -755,6 +945,53 @@ export class Dashboard {
     this.accounts().reduce((sum, a) => sum + Number(a.balanceMinor), 0),
   );
 
+  /** "BCA Rp 43.990.000 | Cash Rp 2.120.000 | GoPay -Rp 1.710.000" */
+  readonly accountsLine = computed(() =>
+    this.accounts()
+      .map((a) => {
+        const minor = Number(a.balanceMinor);
+        const sign = minor < 0 ? '-' : '';
+        return `${a.name} ${sign}${this.fmt(Math.abs(minor))}`;
+      })
+      .join(' | '),
+  );
+
+  /** Every account in the red, for the needs-a-look list. */
+  readonly overdrawn = computed(() => this.accounts().filter((a) => Number(a.balanceMinor) < 0));
+
+  /** Budgets that are over or close to their limit, most used first. */
+  readonly watchedBudgets = computed(() =>
+    [...this.budgets()]
+      .filter((b) => b.percentUsed >= 60)
+      .sort((a, b) => b.percentUsed - a.percentUsed)
+      .slice(0, 3),
+  );
+
+  /** Subscriptions charged in the next 7 days, soonest first. */
+  readonly upcomingBills = computed(() =>
+    [...this.subscriptions()]
+      .filter((s) => s.daysUntil >= 0 && s.daysUntil <= 7)
+      .sort((a, b) => a.daysUntil - b.daysUntil),
+  );
+
+  /** The month-over-month sentence under the page title. */
+  readonly headline = computed(() => {
+    const pct = this.insights()?.monthOverMonth?.expenseChangePct;
+    if (pct === null || pct === undefined) {
+      return 'Your money at a glance.';
+    }
+    const spent = Number(this.summary()?.expenseMinor ?? 0);
+    const dir = pct > 0 ? 'more' : 'less';
+    const needs = this.needsLook();
+    return `You spent ${Math.abs(pct)}% ${dir} than last month, Rp ${this.fmt(
+      spent,
+    )} so far.${needs ? ` ${needs} ${needs === 1 ? 'thing needs' : 'things need'} a look.` : ''}`;
+  });
+
+  readonly needsLook = computed(
+    () => this.watchedBudgets().length + this.upcomingBills().length + this.overdrawn().length,
+  );
+
   readonly monthStats = computed(() => {
     const s = this.summary();
     return [
@@ -767,6 +1004,29 @@ export class Dashboard {
       },
     ];
   });
+
+  /** Signed amount, the one format every list uses. */
+  signed(minor: number, type: 'in' | 'out' | 'move'): string {
+    const sign = type === 'in' ? '+' : type === 'out' ? '-' : '';
+    return `${sign}${this.fmt(Math.abs(minor))}`;
+  }
+
+  /** Full-rupiah grouping, used where the pipe would add a currency symbol. */
+  fmt(minor: number): string {
+    // IDR has no fractional unit, so the smallest unit is the rupiah itself.
+    return new Intl.NumberFormat('id-ID').format(Math.round(minor));
+  }
+
+  /** Numeric view of a string|number API amount, for comparisons in templates. */
+  num(value: string | number | null | undefined): number {
+    return Number(value ?? 0);
+  }
+
+  /** Days left in the current month, for the budget sentences. */
+  daysLeftInMonth(): number {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+  }
 
   private readonly palette = computed<ChartPalette>(() =>
     this.theme.theme() === 'dark' ? DARK_CHART : LIGHT_CHART,
@@ -922,87 +1182,109 @@ export class Dashboard {
 
   constructor() {
     this.load();
+    this.actions.set({
+      label: 'Add transaction',
+      icon: 'add',
+      run: () => {
+        document.location.href = '/transactions?add=1';
+      },
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.actions.clear();
   }
 
   /**
    * Loads the dashboard. Each request is independent, so one failing endpoint
-   * must not blank the whole page; the page only shows its error state when
-   * every request failed or nothing has arrived at all.
+   * must not blank the whole page. A failed card keeps the last good value
+   * on screen marked stale and offers a retry; the page-wide error state is
+   * only for the case where nothing arrived at all.
    */
   load(): void {
     const today = new Date();
-    const from = new Date(today.getFullYear(), today.getMonth(), 1)
-      .toISOString()
-      .slice(0, 10);
-    const to = new Date(today.getFullYear(), today.getMonth() + 1, 0)
-      .toISOString()
-      .slice(0, 10);
+    const from = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
+    const to = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().slice(0, 10);
     const range = { from, to };
 
     this.booting.set(true);
     this.broke.set(false);
+    for (const key of Object.keys(this.failed) as (keyof Dashboard['failed'])[]) {
+      this.failed[key] = false;
+    }
 
-    let pending = 7;
-    let failed = 0;
-    const done = (ok: boolean) => {
-      if (!ok) {
-        failed += 1;
-      }
+    let pending = 9;
+    const done = (ok: boolean, key: keyof Dashboard['failed']) => {
+      this.failed[key] = !ok;
       pending -= 1;
       if (pending === 0) {
         this.booting.set(false);
-        this.broke.set(failed === 7);
+        this.broke.set(Object.values(this.failed).every(Boolean));
       }
     };
 
     this.reports.summary(range).subscribe({
       next: (s) => {
         this.summary.set(s);
-        done(true);
+        done(true, 'summary');
       },
-      error: () => done(false),
+      error: () => done(false, 'summary'),
     });
     this.reports.byCategory(range).subscribe({
       next: (c) => {
         this.categoryTotals.set(c);
-        done(true);
+        done(true, 'categories');
       },
-      error: () => done(false),
+      error: () => done(false, 'categories'),
     });
     this.reports.cashflow(6).subscribe({
       next: (c) => {
         this.cashflow.set(c);
-        done(true);
+        done(true, 'cashflow');
       },
-      error: () => done(false),
+      error: () => done(false, 'cashflow'),
     });
     this.reports.insights().subscribe({
       next: (i) => {
         this.insights.set(i);
-        done(true);
+        done(true, 'insights');
       },
-      error: () => done(false),
+      error: () => done(false, 'insights'),
     });
     this.reports.forecast(6).subscribe({
       next: (f) => {
         this.forecast.set(f);
-        done(true);
+        done(true, 'forecast');
       },
-      error: () => done(false),
+      error: () => done(false, 'forecast'),
     });
     this.accountsApi.list().subscribe({
       next: (a) => {
         this.accounts.set(a);
-        done(true);
+        done(true, 'accounts');
       },
-      error: () => done(false),
+      error: () => done(false, 'accounts'),
     });
     this.txApi.list({ limit: 5 }).subscribe({
       next: (res) => {
         this.recent.set(res.items);
-        done(true);
+        done(true, 'recent');
       },
-      error: () => done(false),
+      error: () => done(false, 'recent'),
+    });
+    this.budgetsApi.list().subscribe({
+      next: (b) => {
+        this.budgets.set(b);
+        done(true, 'budgets');
+      },
+      error: () => done(false, 'budgets'),
+    });
+    this.subscriptionsApi.list().subscribe({
+      next: (s) => {
+        this.subscriptions.set(s);
+        done(true, 'subscriptions');
+      },
+      error: () => done(false, 'subscriptions'),
     });
   }
 
