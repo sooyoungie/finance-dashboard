@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, OnDestroy, signal } from '@angular/core';
+import { Component, HostListener, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -43,10 +43,23 @@ import { PageActions } from '../../core/page-actions';
   template: `
     <div class="page">
       @if (formOpen()) {
-      <mat-card>
+      <!-- The builder is a sheet, not a card in the flow: writing a rule is a
+           different job from reading the list, and the list should not jump
+           down while you decide. -->
+      <div class="sheet-scrim" (click)="closeForm()"></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rule-sheet-title">
+        <header class="sheet-head">
+          <div>
+            <h2 id="rule-sheet-title">New recurring rule</h2>
+            <p class="sheet-sub">Rent, salary, subscriptions: create them once and they repeat.</p>
+          </div>
+          <button mat-icon-button type="button" aria-label="Close the rule builder" (click)="closeForm()">
+            <mat-icon>close</mat-icon>
+          </button>
+        </header>
+        <mat-card class="sheet-card" appearance="outlined">
         <mat-card-header>
-          <mat-card-title>Recurring rules</mat-card-title>
-          <mat-card-subtitle>Rent, salary, subscriptions: create them once</mat-card-subtitle>
+          <mat-card-title>Details</mat-card-title>
         </mat-card-header>
         <mat-card-content>
           <fd-type-toggle
@@ -108,7 +121,7 @@ import { PageActions } from '../../core/page-actions';
               <input matInput name="note" [(ngModel)]="form.note" maxlength="280" />
             </mat-form-field>
             <div class="form-actions">
-              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="formOpen.set(false)">
+              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="closeForm()">
                 Cancel
               </button>
               <button mat-flat-button type="submit" class="save" [disabled]="busy()">
@@ -121,7 +134,8 @@ import { PageActions } from '../../core/page-actions';
             <p class="error">{{ error() }}</p>
           }
         </mat-card-content>
-      </mat-card>
+        </mat-card>
+      </div>
       }
 
       <mat-card>
@@ -199,6 +213,53 @@ import { PageActions } from '../../core/page-actions';
         display: flex;
         flex-direction: column;
         gap: 1rem;
+      }
+      // ---------------------------------------------------------------------
+      // Rule builder sheet
+      // ---------------------------------------------------------------------
+      .sheet-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: rgb(8 12 8 / 0.45);
+      }
+      .sheet {
+        position: fixed;
+        z-index: 41;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        display: flex;
+        flex-direction: column;
+        width: min(720px, calc(100vw - 32px));
+        max-height: min(86dvh, 780px);
+        overflow: auto;
+        border: 1px solid var(--fd-line);
+        border-radius: 16px;
+        background: var(--fd-surface);
+        box-shadow: 0 24px 60px rgb(0 0 0 / 0.32);
+      }
+      .sheet-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 20px 20px 0;
+      }
+      .sheet-head h2 {
+        margin: 0;
+        font-family: var(--fd-font-display);
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      .sheet-sub {
+        margin: 4px 0 0;
+        font-size: 0.84rem;
+        color: var(--fd-ink-soft);
+      }
+      .sheet-card {
+        margin: 12px;
+        box-shadow: none;
       }
       .toggles {
         margin-bottom: 0.75rem;
@@ -287,6 +348,24 @@ import { PageActions } from '../../core/page-actions';
         margin: 0.5rem 0 0;
       }
       @media (max-width: 640px) {
+        /* On a phone the sheet comes up from the bottom edge, where the thumb
+           already is, and the form scrolls inside it. */
+        .sheet {
+          top: auto;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          transform: none;
+          width: 100%;
+          max-height: 92dvh;
+          border-radius: 18px 18px 0 0;
+        }
+        .sheet-head {
+          padding: 16px 16px 0;
+        }
+        .sheet-card {
+          margin: 10px;
+        }
         .row {
           display: grid;
           grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -400,12 +479,37 @@ export class Recurring implements OnDestroy {
     this.actions.set({
       label: 'Add a rule',
       icon: 'add',
-      run: () => this.formOpen.set(true),
+      run: () => this.openForm(),
     });
   }
 
   ngOnDestroy(): void {
     this.actions.clear();
+  }
+
+  /** Opens the builder sheet and puts the cursor in the amount field. */
+  openForm(): void {
+    this.formOpen.set(true);
+    setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>('input[name=amount]');
+      el?.focus({ preventScroll: true });
+    }, 60);
+  }
+
+  /**
+   * A modal sheet has to close on Escape as well as on the button: the scrim
+   * is mouse-only, and a keyboard user has no way out otherwise.
+   */
+  closeForm(): void {
+    this.formOpen.set(false);
+    this.error.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.formOpen()) {
+      this.closeForm();
+    }
   }
 
   load(): void {

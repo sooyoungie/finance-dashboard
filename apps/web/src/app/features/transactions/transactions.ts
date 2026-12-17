@@ -150,6 +150,78 @@ import { PageActions } from '../../core/page-actions';
           <mat-card-title>History</mat-card-title>
         </mat-card-header>
         <mat-card-content>
+          <!-- One line, one entry: the everyday case is "coffee, 25k, today".
+               The full form (note, date, transfer target) is the page-head
+               action, so the ledger is not pushed down by paperwork. -->
+          <form class="cmd" (ngSubmit)="quickAdd()">
+            <div class="cmd-seg" role="group" aria-label="Kind of transaction">
+              <button
+                type="button"
+                [class.on]="form.type === 'expense'"
+                (click)="setType('expense')"
+              >Expense</button>
+              <button
+                type="button"
+                [class.on]="form.type === 'income'"
+                (click)="setType('income')"
+              >Income</button>
+              <button
+                type="button"
+                [class.on]="form.type === 'transfer'"
+                (click)="setType('transfer')"
+              >Move</button>
+            </div>
+
+            <label class="sr-only" for="cmd-amount">Amount in rupiah</label>
+            <input
+              id="cmd-amount"
+              class="cmd-amount"
+              name="cmdAmount"
+              type="number"
+              min="1"
+              inputmode="numeric"
+              placeholder="Amount"
+              [(ngModel)]="form.amount"
+            />
+
+            @if (form.type === 'transfer') {
+              <label class="sr-only" for="cmd-to">Destination account</label>
+              <select id="cmd-to" name="cmdTo" class="cmd-pick" [(ngModel)]="form.toAccountId">
+                <option value="">To account</option>
+                @for (account of accounts(); track account.id) {
+                  <option [value]="account.id">{{ account.name }}</option>
+                }
+              </select>
+            } @else {
+              <label class="sr-only" for="cmd-cat">Category</label>
+              <select id="cmd-cat" name="cmdCat" class="cmd-pick" [(ngModel)]="form.categoryId">
+                @for (category of selectableCategories(); track category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              </select>
+            }
+
+            <label class="sr-only" for="cmd-acc">{{ form.type === 'transfer' ? 'From account' : 'Account' }}</label>
+            <select id="cmd-acc" name="cmdAcc" class="cmd-pick" [(ngModel)]="form.accountId">
+              @for (account of accounts(); track account.id) {
+                <option [value]="account.id">{{ account.name }}</option>
+              }
+            </select>
+
+            <button
+              mat-flat-button
+              type="submit"
+              class="cmd-add"
+              [disabled]="busy() || !form.amount || (form.type === 'transfer' && !form.toAccountId)"
+            >
+              <mat-icon>add</mat-icon>
+              Add
+            </button>
+          </form>
+          @if (!formOpen() && error()) {
+            <p class="error" role="alert">{{ error() }}</p>
+          }
+
           <div class="filters">
             <mat-form-field appearance="outline">
               <mat-label>Search note</mat-label>
@@ -184,54 +256,65 @@ import { PageActions } from '../../core/page-actions';
                 (retry)="load()"
               />
             } @else {
+            <!-- Desktop reads this as a table: mark, what, date, amount,
+                 actions. A phone reads it as two stacked lines, which is the
+                 part of the old layout that already worked. -->
+            <li class="list-head" aria-hidden="true">
+              <span class="cell mark"></span>
+              <span class="cell what">What</span>
+              <span class="cell date">Date</span>
+              <span class="cell amount">Amount</span>
+              <span class="cell actions"></span>
+            </li>
             @for (tx of transactions(); track tx.id) {
               <li>
-                <div class="left">
+                <span class="cell mark">
                   @if (thumbs()[tx.id]; as thumb) {
                     <img class="thumb" [src]="thumb" alt="Receipt preview" loading="lazy" />
+                  } @else if (thumbPending().has(tx.id)) {
+                    <span class="thumb thumb-loading" role="img" aria-label="Receipt loading"></span>
                   } @else {
                     <span class="dot" [style.background]="tx.category?.color || '#90a4ae'"></span>
                   }
-                  <div>
-                    <strong>{{ tx.category?.name || (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized') }}</strong>
-                    <span class="meta">
-                      {{ tx.occurredOn | date: 'mediumDate' }} ·
-                      {{ tx.account.name }}
-                      @if (tx.toAccount) {
-                        → {{ tx.toAccount.name }}
-                      }
-                      @if (tx.note) {
-                        · {{ tx.note }}
-                      }
-                    </span>
-                  </div>
-                </div>
-                <div class="right">
-                  <span
-                    class="amount"
-                    [class.income]="tx.type === 'income'"
-                    [class.transfer]="tx.type === 'transfer'"
-                  >
-                    {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ tx.amountMinor | currencyMinor }}
-                  </span>
-                  <div class="actions">
-                    <button mat-icon-button aria-label="Edit" (click)="startEdit(tx)">
-                      <mat-icon>edit</mat-icon>
-                    </button>
-                    <button
-                      mat-icon-button
-                      aria-label="Receipts"
-                      (click)="togglePanel(tx)"
-                    >
-                      <mat-icon>receipt_long</mat-icon>
-                    </button>
-                    @if (attachmentCount(tx.id) > 0) {
-                      <span class="attach-count">{{ attachmentCount(tx.id) }}</span>
+                </span>
+                <div class="cell what">
+                  <strong>{{ tx.category?.name || (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized') }}</strong>
+                  <span class="meta">
+                    <span class="mobile-date">{{ tx.occurredOn | date: 'mediumDate' }} · </span>
+                    {{ tx.account.name }}
+                    @if (tx.toAccount) {
+                      → {{ tx.toAccount.name }}
                     }
-                    <button mat-icon-button aria-label="Delete" (click)="remove(tx)">
-                      <mat-icon>delete_outline</mat-icon>
-                    </button>
-                  </div>
+                    @if (tx.note) {
+                      · {{ tx.note }}
+                    }
+                  </span>
+                </div>
+                <span class="cell date">{{ tx.occurredOn | date: 'mediumDate' }}</span>
+                <span
+                  class="cell amount"
+                  [class.income]="tx.type === 'income'"
+                  [class.transfer]="tx.type === 'transfer'"
+                >
+                  {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ tx.amountMinor | currencyMinor }}
+                </span>
+                <div class="cell actions">
+                  <button mat-icon-button aria-label="Edit" (click)="startEdit(tx)">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    aria-label="Receipts"
+                    (click)="togglePanel(tx)"
+                  >
+                    <mat-icon>receipt_long</mat-icon>
+                  </button>
+                  @if (attachmentCount(tx.id) > 0) {
+                    <span class="attach-count">{{ attachmentCount(tx.id) }}</span>
+                  }
+                  <button mat-icon-button aria-label="Delete" (click)="remove(tx)">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
                 </div>
                 @if (panelTx() === tx.id) {
                   <div class="receipt-panel">
@@ -376,6 +459,71 @@ import { PageActions } from '../../core/page-actions';
       .row .amount {
         flex: 0 1 160px;
       }
+      // ---------------------------------------------------------------------
+      // Command bar: the everyday entry is one line, not a 250px form card.
+      // ---------------------------------------------------------------------
+      .cmd {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0 0 1rem;
+        padding: 0.5rem;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 12px;
+        background: var(--fd-surface);
+      }
+      .cmd-seg {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 9px;
+        background: var(--fd-surface-2);
+      }
+      .cmd-seg button {
+        padding: 0.42rem 0.7rem;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--fd-ink-soft);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .cmd-seg button.on {
+        background: var(--fd-surface);
+        color: var(--fd-ink);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+      }
+      .cmd-amount,
+      .cmd-pick {
+        height: 40px;
+        padding: 0 0.6rem;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 9px;
+        background: var(--fd-surface);
+        color: var(--fd-ink);
+        font: inherit;
+      }
+      .cmd-amount {
+        flex: 1 1 120px;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .cmd-pick {
+        flex: 0 1 150px;
+        min-width: 0;
+      }
+      .cmd-amount:focus,
+      .cmd-pick:focus {
+        outline: 2px solid var(--fd-ring, var(--fd-pine));
+        outline-offset: 1px;
+      }
+      .cmd-add {
+        flex: 0 0 auto;
+        height: 40px;
+      }
       .form-actions {
         display: flex;
         flex: 0 0 auto;
@@ -392,19 +540,87 @@ import { PageActions } from '../../core/page-actions';
         margin: 0.5rem 0 1rem;
       }
       .list li {
-        display: flex;
-        justify-content: space-between;
+        display: grid;
+        /* Fixed tracks, because the header row must line up with the data
+           rows. The actions track holds three 36px buttons plus the receipt
+           badge, so it is sized for that and nothing wider. */
+        grid-template-columns: 20px minmax(0, 1fr) 128px 132px 136px;
+        grid-template-areas: 'mark what date amount actions';
         align-items: center;
-        gap: 1rem;
-        padding: 0.6rem 0;
+        column-gap: 0.75rem;
+        padding: 0.7rem 0;
         border-bottom: 1px solid var(--mat-sys-outline-variant);
-        flex-wrap: wrap;
       }
-      .left {
+      .cell {
+        min-width: 0;
+      }
+      .cell.mark {
+        grid-area: mark;
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        min-width: 0;
+        justify-content: center;
+      }
+      .cell.what {
+        grid-area: what;
+      }
+      .cell.date {
+        grid-area: date;
+        font-size: 0.84rem;
+        color: var(--mat-sys-on-surface-variant);
+        white-space: nowrap;
+      }
+      .cell.amount {
+        grid-area: amount;
+        justify-self: end;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .cell.actions {
+        grid-area: actions;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.1rem;
+        /* The table is for reading; actions appear when the pointer or the
+           caret arrives, so eight icons do not outshout the numbers. */
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+      .cell.actions .mat-mdc-icon-button {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+        padding: 0;
+      }
+      .cell.actions .mat-mdc-icon-button mat-icon {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+      }
+      .list li:hover .cell.actions,
+      .list li:focus-within .cell.actions {
+        opacity: 1;
+      }
+      /* A phone has no hover, so the actions stay on screen there. */
+      @media (hover: none) {
+        .cell.actions {
+          opacity: 1;
+        }
+      }
+      /* The header row labels the columns once; it is not a transaction. */
+      .list li.list-head {
+        padding: 0 0 0.4rem;
+        border-bottom: 1px solid var(--mat-sys-outline);
+      }
+      .list li.list-head .cell {
+        font-size: 0.72rem;
+        color: var(--fd-ink-soft);
+      }
+      .mobile-date {
+        display: none;
       }
       .dot {
         width: 10px;
@@ -419,6 +635,27 @@ import { PageActions } from '../../core/page-actions';
         object-fit: cover;
         flex: none;
         border: 1px solid var(--mat-sys-outline-variant);
+      }
+      /* A receipt that is downloading keeps the row's shape instead of
+         collapsing to a dot and then growing again. */
+      .thumb-loading {
+        display: block;
+        background: var(--fd-surface-2);
+        animation: thumb-pulse 1.2s ease-in-out infinite;
+      }
+      @keyframes thumb-pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.55;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .thumb-loading {
+          animation: none;
+        }
       }
       .attach-count {
         min-width: 20px;
@@ -435,7 +672,7 @@ import { PageActions } from '../../core/page-actions';
         justify-content: center;
       }
       .receipt-panel {
-        flex: 1 1 100%;
+        grid-column: 1 / -1;
         border: 1px solid var(--mat-sys-outline-variant);
         border-radius: 10px;
         padding: 0.6rem 0.75rem;
@@ -487,27 +724,10 @@ import { PageActions } from '../../core/page-actions';
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .right {
-        display: flex;
-        align-items: center;
-        gap: 0.35rem;
-        flex: none;
-        margin-left: auto;
-      }
-      .actions {
-        display: flex;
-        align-items: center;
-        gap: 0.1rem;
-        flex: none;
-      }
-      .amount {
-        font-variant-numeric: tabular-nums;
-        font-weight: 600;
-      }
-      .amount.income {
+      .cell.amount.income {
         color: var(--fd-good);
       }
-      .amount.transfer {
+      .cell.amount.transfer {
         color: var(--mat-sys-on-surface-variant);
       }
       .empty {
@@ -531,6 +751,44 @@ import { PageActions } from '../../core/page-actions';
         font-size: 0.82rem;
       }
       @media (max-width: 640px) {
+        /* One control per line: at 375px a select sharing a row with the Add
+           button has room for about six characters, which turns
+           "Entertainment" into "Enter...". */
+        .cmd {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 0.4rem;
+        }
+        .cmd-seg {
+          grid-column: 1 / -1;
+        }
+        .cmd-seg button {
+          flex: 1 1 0;
+          height: 40px;
+          font-size: 0.9rem;
+        }
+        .cmd-amount {
+          grid-column: 1 / -1;
+          height: 48px;
+          font-size: 16px;
+        }
+        #cmd-cat,
+        #cmd-to {
+          grid-column: 1 / -1;
+        }
+        .cmd-pick {
+          width: 100%;
+          height: 44px;
+          font-size: 16px;
+          /* A native select reserves room for its arrow; trimming the left
+             padding buys two more characters before a name truncates. */
+          padding: 0 0.35rem;
+          text-overflow: ellipsis;
+        }
+        .cmd-add {
+          grid-column: 2;
+          height: 44px;
+        }
         .row,
         .filters {
           display: grid;
@@ -561,21 +819,44 @@ import { PageActions } from '../../core/page-actions';
         }
         .list li {
           display: grid;
-          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-columns: 20px minmax(0, 1fr) auto;
           grid-template-areas:
-            'main amount'
-            'main actions';
+            'mark what amount'
+            'mark what actions';
           align-items: start;
           column-gap: 0.75rem;
           row-gap: 0.15rem;
           padding: 0.85rem 0;
         }
-        .left {
-          grid-area: main;
-          gap: 0.55rem;
-          align-self: center;
+        /* Columns are a reading order for a wide screen; a phone gets the
+           same facts as two stacked lines, date folded into the meta line. */
+        .list li.list-head {
+          display: none;
         }
-        .left strong {
+        .cell.mark {
+          align-self: start;
+          padding-top: 0.15rem;
+        }
+        .cell.what {
+          grid-row: 1 / span 2;
+        }
+        .cell.date {
+          display: none;
+        }
+        .mobile-date {
+          display: inline;
+        }
+        .cell.amount {
+          align-self: start;
+        }
+        .cell.actions {
+          align-self: end;
+          gap: 0;
+          margin-top: 0.15rem;
+          opacity: 1;
+          transition: none;
+        }
+        .cell.what strong {
           font-size: 0.9rem;
           line-height: 1.3;
         }
@@ -584,32 +865,22 @@ import { PageActions } from '../../core/page-actions';
           overflow-wrap: anywhere;
           line-height: 1.4;
         }
-        .right {
-          display: contents;
-        }
-        .right .amount {
-          grid-area: amount;
-          justify-self: end;
-          align-self: start;
+        .cell.amount {
           font-size: 0.95rem;
           text-align: right;
           white-space: nowrap;
         }
-        .actions {
-          grid-area: actions;
+        .cell.actions {
           justify-self: end;
-          align-self: end;
-          gap: 0;
-          margin-top: 0.15rem;
         }
-        .actions .mat-mdc-icon-button {
+        .cell.actions .mat-mdc-icon-button {
           width: 38px;
           height: 38px;
           min-width: 38px;
           min-height: 38px;
           padding: 0;
         }
-        .actions .mat-mdc-icon-button mat-icon {
+        .cell.actions .mat-mdc-icon-button mat-icon {
           font-size: 20px;
           width: 20px;
           height: 20px;
@@ -690,6 +961,8 @@ export class Transactions implements OnDestroy {
   readonly receiptError = signal<string | null>(null);
   readonly panelAttachments = signal<Attachment[]>([]);
   readonly thumbs = signal<Record<string, string>>({});
+  /** Ids whose receipt image is known to exist but has not arrived yet. */
+  readonly thumbPending = signal<ReadonlySet<string>>(new Set());
   readonly counts = signal<Record<string, number>>({});
   readonly editingId = signal<string | null>(null);
   /** The form card is paperwork; it opens from the page head or the dock. */
@@ -749,6 +1022,7 @@ export class Transactions implements OnDestroy {
 
   ngOnDestroy(): void {
     this.actions.clear();
+    this.revokeThumbs();
   }
 
   /** @returns true when the URL held a different view than the one on screen. */
@@ -857,6 +1131,23 @@ export class Transactions implements OnDestroy {
     this.page.set(1);
     this.syncUrl();
     this.load();
+  }
+
+  /**
+   * The command bar saves through the same path as the full form, then puts
+   * the cursor back in the amount so a second entry costs no click. The
+   * category and account keep their values: repeating "lunch, 25k" is the
+   * common case.
+   */
+  quickAdd(): void {
+    if (!this.form.amount || this.busy()) {
+      return;
+    }
+    this.create();
+    setTimeout(() => {
+      const el = document.getElementById('cmd-amount') as HTMLInputElement | null;
+      el?.focus();
+    }, 400);
   }
 
   create(): void {
@@ -1068,6 +1359,9 @@ export class Transactions implements OnDestroy {
       this.counts.set({});
       return;
     }
+    // Object URLs live until they are revoked, so a page turn would leak one
+    // blob per visible receipt per load. Clear the previous page's first.
+    this.revokeThumbs();
     this.attachmentsApi.list().subscribe(async (rows) => {
       const counts: Record<string, number> = {};
       for (const row of rows) {
@@ -1076,6 +1370,15 @@ export class Transactions implements OnDestroy {
         }
       }
       const thumbs: Record<string, string> = {};
+      // Rows with an image get a placeholder while their thumbnail downloads.
+      // A row that simply has no receipt keeps the plain colour dot, so the
+      // list does not flicker grey boxes on every load.
+      const pending = new Set<string>(
+        ids.filter((id) =>
+          rows.some((r) => r.transactionId === id && r.mimeType.startsWith('image/')),
+        ),
+      );
+      this.thumbPending.set(pending);
       await Promise.all(
         ids.map(async (id) => {
           const img = rows.find(
@@ -1092,7 +1395,19 @@ export class Transactions implements OnDestroy {
       );
       this.counts.set(counts);
       this.thumbs.set(thumbs);
+      this.thumbPending.set(new Set());
     });
+  }
+
+  /** Frees the object URLs behind the receipt thumbnails of the last page. */
+  private revokeThumbs(): void {
+    for (const url of Object.values(this.thumbs())) {
+      if (url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
+      }
+    }
+    this.thumbs.set({});
+    this.thumbPending.set(new Set());
   }
 
   exportCsv(): void {
