@@ -1077,19 +1077,18 @@ export class Transactions implements OnDestroy {
    * A transaction needs an account to belong to. With zero accounts the
    * account select is an empty box and every save ends in a 400, so the page
    * must send the user to set one up first instead of offering a form that
-   * cannot work. Unknown (not yet loaded) is not the same as empty: the gate
-   * only opens once the account list has actually answered.
+   * cannot work. Unknown (not yet loaded) and unreachable (the request failed)
+   * are not the same as empty: the gate only opens on a successful answer that
+   * really held zero accounts. A failed request shows the normal error state
+   * with Try again, never "set up an account first" to someone who has one.
    */
-  readonly accountsLoaded = signal(false);
-  readonly noAccounts = computed(
-    () => this.accountsLoaded() && this.accounts().length === 0,
-  );
+  readonly noAccounts = signal(false);
 
   constructor() {
     this.accountsApi.list().subscribe({
       next: (accounts) => {
         this.accounts.set(accounts);
-        this.accountsLoaded.set(true);
+        this.noAccounts.set(accounts.length === 0);
         this.form.accountId = accounts[0]?.id ?? '';
         // Before accounts arrive the page head offered Add transaction; with
         // zero accounts that action cannot work, so it becomes account setup.
@@ -1099,7 +1098,8 @@ export class Transactions implements OnDestroy {
           this.actions.set({ label: 'Add transaction', icon: 'add', run: () => this.openForm() });
         }
       },
-      error: () => this.accountsLoaded.set(true),
+      // Leave noAccounts false: an unanswered request proves nothing about
+      // how many accounts exist.
     });
     this.categoriesApi.list().subscribe((categories) => {
       this.categories.set(categories);

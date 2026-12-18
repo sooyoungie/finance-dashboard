@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
@@ -689,16 +689,16 @@ const DARK_CHART: ChartPalette = {
         background: color-mix(in srgb, var(--fd-ink-soft) 16%, transparent);
         color: var(--fd-ink-soft);
       }
-        .mark.warn {
-          /* A tinted tile with marigold ink, as in the design mock, so marigold
+      .mark.warn {
+        /* A tinted tile with marigold ink, as in the design mock, so marigold
              marks the item without becoming a solid surface. In dark mode the
              tile sits over a dark card, so the glyph itself takes marigold. */
-          background: color-mix(in srgb, var(--fd-marigold) 26%, transparent);
-          color: #6d4f0e;
-        }
-        :host-context(html.dark) .mark.warn {
-          color: var(--fd-marigold);
-        }
+        background: color-mix(in srgb, var(--fd-marigold) 26%, transparent);
+        color: #6d4f0e;
+      }
+      :host-context(html.dark) .mark.warn {
+        color: var(--fd-marigold);
+      }
 
       /* The older grid: charts and the recent list */
       .grid {
@@ -960,6 +960,7 @@ export class Dashboard implements OnDestroy {
   private readonly subscriptionsApi = inject(SubscriptionsApi);
   private readonly theme = inject(ThemeService);
   private readonly actions = inject(PageActions);
+  private readonly router = inject(Router);
 
   readonly summary = signal<Summary | null>(null);
   readonly accounts = signal<Account[]>([]);
@@ -1227,11 +1228,18 @@ export class Dashboard implements OnDestroy {
 
   constructor() {
     this.load();
+    this.setAddAction(true);
+  }
+
+  /** The head action adds a transaction, or opens account setup while none exists. */
+  private setAddAction(canAddTransaction: boolean): void {
     this.actions.set({
-      label: 'Add transaction',
+      label: canAddTransaction ? 'Add transaction' : 'Add an account',
       icon: 'add',
       run: () => {
-        document.location.href = '/transactions?add=1';
+        void this.router.navigate([canAddTransaction ? '/transactions' : '/accounts'], {
+          queryParams: { add: 1 },
+        });
       },
     });
   }
@@ -1308,15 +1316,7 @@ export class Dashboard implements OnDestroy {
         this.accounts.set(a);
         // A new user has no account yet. Adding a transaction cannot work
         // until one exists, so the head action opens account setup instead.
-        if (a.length === 0) {
-          this.actions.set({
-            label: 'Add an account',
-            icon: 'add',
-            run: () => {
-              document.location.href = '/accounts?add=1';
-            },
-          });
-        }
+        this.setAddAction(a.length > 0);
         done(true, 'accounts');
       },
       error: () => done(false, 'accounts'),

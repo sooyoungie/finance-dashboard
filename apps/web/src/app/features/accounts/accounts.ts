@@ -1,5 +1,5 @@
-import { Component, inject, OnDestroy, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, effect, inject, OnDestroy, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -373,6 +373,7 @@ export class Accounts implements OnDestroy {
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly accounts = signal<Account[]>([]);
   readonly formOpen = signal(false);
@@ -399,11 +400,24 @@ export class Accounts implements OnDestroy {
       // open the form so the next step is right there.
       this.formOpen.set(true);
     }
+    // `?add=1` opened this form; closing it must drop the flag, or a reload
+    // pops the form back open after the user said no.
+    effect(() => this.syncAddFlag(this.formOpen()));
     this.actions.set({
       label: 'Add an account',
       icon: 'add',
       run: () => this.formOpen.set(true),
     });
+  }
+
+  private syncAddFlag(open: boolean): void {
+    if (!open && this.route.snapshot.queryParamMap.get('add')) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { add: null },
+        queryParamsHandling: 'merge',
+      });
+    }
   }
 
   ngOnDestroy(): void {
