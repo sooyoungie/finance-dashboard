@@ -79,8 +79,21 @@ describe('TransactionsService.create validation', () => {
     );
   });
 
+  it('sends a user with no accounts to set one up before creating a transaction', async () => {
+    const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValue(null);
+
+    const dto = { ...base, type: 'income' } as CreateTransactionDto;
+
+    await expect(service.create('u1', dto)).rejects.toThrow(
+      'Set up an account first before adding transactions',
+    );
+    expect(prisma.transaction.create).not.toHaveBeenCalled();
+  });
+
   it('rejects an account that does not belong to the user', async () => {
     const { service, prisma } = makeService();
+    prisma.account.findFirst.mockResolvedValueOnce({ id: 'a-setup' });
     prisma.account.findFirst.mockResolvedValue(null);
 
     const dto = { ...base, type: 'income', categoryId: 'cat-1' } as CreateTransactionDto;

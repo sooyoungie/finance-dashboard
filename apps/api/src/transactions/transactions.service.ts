@@ -23,9 +23,27 @@ interface Fields {
   categoryId?: string | null;
 }
 
+export const NO_ACCOUNT_MESSAGE =
+  'Set up an account first before adding transactions';
+
 @Injectable()
 export class TransactionsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * A transaction always belongs to one of the user's accounts. A user who has
+   * not set up an account yet is sent to create one instead of getting an
+   * "Account not found" error for an account they were never able to pick.
+   */
+  private async assertAccountSetup(userId: string): Promise<void> {
+    const account = await this.prisma.account.findFirst({
+      where: { userId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!account) {
+      throw new BadRequestException(NO_ACCOUNT_MESSAGE);
+    }
+  }
 
   /** Enforces the domain rules: transfers are not expenses; categories match type. */
   private async assertValid(userId: string, f: Fields): Promise<void> {
@@ -74,6 +92,7 @@ export class TransactionsService {
   }
 
   async create(userId: string, dto: CreateTransactionDto) {
+    await this.assertAccountSetup(userId);
     await this.assertValid(userId, dto);
     const isTransfer = dto.type === 'transfer';
     return this.prisma.transaction.create({
@@ -203,6 +222,11 @@ export class TransactionsService {
       where: { userId, deletedAt: null },
       select: { id: true, name: true },
     });
+    if (accounts.length === 0) {
+      throw new BadRequestException(
+        'Set up an account first before importing transactions',
+      );
+    }
     const categories = await this.prisma.category.findMany({
       where: { userId },
       select: { id: true, name: true, type: true },
