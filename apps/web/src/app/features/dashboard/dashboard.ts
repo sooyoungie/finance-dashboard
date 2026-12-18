@@ -127,8 +127,21 @@ const DARK_CHART: ChartPalette = {
               Across {{ accounts().length }} account{{ accounts().length === 1 ? '' : 's' }}
             </span>
           }
-          @if (!booting() && !failed.accounts && accountsLine()) {
-            <div class="answer-accounts">{{ accountsLine() }}</div>
+          @if (!booting() && !failed.accounts && accounts().length) {
+            <!-- One row per account instead of one pipe-joined sentence: at
+                 360px the single line folded onto a second line mid-name
+                 ("GoPay" then "-1.710.000"), and a name split across lines
+                 is harder to scan than a short list. -->
+            <div class="answer-accounts">
+              @for (account of accounts(); track account.id) {
+                <span class="account-line">
+                  <span class="account-name">{{ account.name }}</span>
+                  <span class="account-amount" [class.negative]="num(account.balanceMinor) < 0">
+                    {{ num(account.balanceMinor) | currencyMinor }}
+                  </span>
+                </span>
+              }
+            </div>
           }
         </div>
         <dl class="answer-right">
@@ -428,12 +441,12 @@ const DARK_CHART: ChartPalette = {
       :host {
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 24px;
       }
 
       /* Answer panel: one pine surface that answers "how much is mine" */
       .lede {
-        margin: -14px 0 0;
+        margin: 0;
         max-width: 60ch;
         font-size: 0.92rem;
         color: var(--fd-ink-soft);
@@ -463,7 +476,7 @@ const DARK_CHART: ChartPalette = {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        padding: 26px 28px 24px;
+        padding: 30px 32px 28px;
         min-width: 0;
       }
       .answer-label {
@@ -495,6 +508,27 @@ const DARK_CHART: ChartPalette = {
         color: var(--fd-on-pine-soft);
         font-variant-numeric: tabular-nums;
         line-height: 1.7;
+      }
+      /* A wide screen reads the split as one compact sentence, the way the
+         mock draws it. A phone switches to one account per line (rule in the
+         mobile block below). */
+      .account-line {
+        display: inline;
+        white-space: nowrap;
+      }
+      .account-line + .account-line::before {
+        content: ' | ';
+        white-space: pre;
+      }
+      .account-name {
+        min-width: 0;
+      }
+      .account-amount {
+        font-weight: 500;
+        color: var(--fd-on-pine);
+      }
+      .account-amount.negative {
+        color: #f2b3a3;
       }
       .answer-skeleton {
         display: block;
@@ -539,7 +573,7 @@ const DARK_CHART: ChartPalette = {
         align-content: center;
         gap: 0;
         margin: 0;
-        padding: 22px 26px;
+        padding: 24px 28px;
         border-left: 1px solid color-mix(in srgb, var(--fd-on-pine) 18%, transparent);
       }
       .flow-row {
@@ -820,14 +854,14 @@ const DARK_CHART: ChartPalette = {
       }
       @media (max-width: 780px) {
         :host {
-          gap: 14px;
+          gap: 18px;
         }
         .answer {
           grid-template-columns: 1fr;
           border-radius: 16px;
         }
         .answer-left {
-          padding: 22px 18px 18px;
+          padding: 24px 20px 20px;
         }
         .answer-right {
           border-left: 0;
@@ -839,6 +873,19 @@ const DARK_CHART: ChartPalette = {
         }
         .answer-accounts {
           line-height: 1.8;
+        }
+        /* One account per row: a pipe-joined sentence folded mid-name at
+           360px ("GoPay" on one line, its balance on the next). Name on the
+           left, amount on the right, so the column of numbers scans down. */
+        .account-line {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 12px;
+          white-space: normal;
+        }
+        .account-line + .account-line::before {
+          content: none;
         }
         .chart {
           height: 210px;
@@ -946,17 +993,6 @@ export class Dashboard implements OnDestroy {
 
   readonly totalBalance = computed(() =>
     this.accounts().reduce((sum, a) => sum + Number(a.balanceMinor), 0),
-  );
-
-  /** "BCA Rp 43.990.000 | Cash Rp 2.120.000 | GoPay -Rp 1.710.000" */
-  readonly accountsLine = computed(() =>
-    this.accounts()
-      .map((a) => {
-        const minor = Number(a.balanceMinor);
-        const sign = minor < 0 ? '-' : '';
-        return `${a.name} ${sign}${this.fmt(Math.abs(minor))}`;
-      })
-      .join(' | '),
   );
 
   /** Every account in the red, for the needs-a-look list. */

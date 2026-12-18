@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { HostListener, inject, Injectable } from '@angular/core';
 import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
 import { Observable } from 'rxjs';
 
@@ -97,5 +97,11 @@ export class Feedback {
         this.notice('That delete did not go through. The item is back where it was.');
       },
     });
+  }
+
+  /** A reload must not silently drop a delete that is still waiting on Undo. */
+  @HostListener('document:beforeunload')
+  private onBeforeUnload(): void {
+    this.flush();
   }
 }

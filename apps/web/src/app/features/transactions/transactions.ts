@@ -132,7 +132,7 @@ import { PageActions } from '../../core/page-actions';
               <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="cancelEdit()">
                 Cancel
               </button>
-              <button mat-flat-button type="submit" class="save" [disabled]="busy() || (form.type === 'transfer' && !form.toAccountId)">
+              <button mat-flat-button type="submit" class="save" [disabled]="busy() || !canSave()">
                 <mat-icon>save</mat-icon>
                 @if (editingId()) {Save changes} @else {Save}
               </button>
@@ -215,7 +215,7 @@ import { PageActions } from '../../core/page-actions';
               mat-flat-button
               type="submit"
               class="cmd-add"
-              [disabled]="busy() || !form.amount || (form.type === 'transfer' && !form.toAccountId)"
+              [disabled]="busy() || !canSave()"
             >
               <mat-icon>add</mat-icon>
               Add
@@ -959,6 +959,22 @@ export class Transactions implements OnDestroy {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly importResult = signal<ImportResult | null>(null);
+
+  /**
+   * True when the form holds everything the server will demand. A plain
+   * method, not a computed: the form is a mutable ngModel object, not a
+   * signal, so a computed would cache its first value forever.
+   */
+  canSave(): boolean {
+    return (
+      !!this.form.amount &&
+      Number(this.form.amount) > 0 &&
+      !!this.form.accountId &&
+      (this.form.type === 'transfer'
+        ? !!this.form.toAccountId
+        : !!this.form.categoryId)
+    );
+  }
   readonly panelTx = signal<string | null>(null);
   readonly panelLoading = signal(false);
   readonly uploadBusy = signal(false);

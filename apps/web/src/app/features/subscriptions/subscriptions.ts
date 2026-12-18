@@ -186,7 +186,7 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
               <div class="empty">
                 <mat-icon>subscriptions</mat-icon>
                 <p>No subscriptions yet.</p>
-                <span>Pick a service on the right and add its amount to start tracking renewals.</span>
+                <span>Use Add a subscription and enter its amount to start tracking renewals.</span>
               </div>
             }
             }

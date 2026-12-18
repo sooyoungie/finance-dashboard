@@ -144,7 +144,7 @@ import { PageActions } from '../../core/page-actions';
         </mat-card-header>
         <mat-card-content>
           <div class="toolbar">
-            <button mat-stroked-button (click)="runNow()">
+            <button mat-stroked-button type="button" (click)="runNow()" [disabled]="busy()">
               <mat-icon>play_arrow</mat-icon>
               Run due now
             </button>
@@ -152,6 +152,9 @@ import { PageActions } from '../../core/page-actions';
               <span class="muted">Created {{ runResult() }} transaction(s).</span>
             }
           </div>
+          @if (error()) {
+            <p class="error" role="alert">{{ error() }}</p>
+          }
 
           <ul class="list">
             @if (viewState(); as state) {
@@ -583,7 +586,16 @@ export class Recurring implements OnDestroy {
   }
 
   toggle(rule: RecurringRule, active: boolean): void {
-    this.recurringApi.setActive(rule.id, active).subscribe(() => this.load());
+    this.error.set(null);
+    this.recurringApi.setActive(rule.id, active).subscribe({
+      next: () => this.load(),
+      error: (err) => {
+        // The switch has already flipped on screen. Reloading puts it back to
+        // what the server believes, and the message says why.
+        this.error.set(err?.error?.message ?? 'Could not update the rule. Nothing changed.');
+        this.load();
+      },
+    });
   }
 
   remove(rule: RecurringRule): void {
@@ -602,9 +614,22 @@ export class Recurring implements OnDestroy {
   }
 
   runNow(): void {
-    this.recurringApi.runNow().subscribe((res) => {
-      this.runResult.set(res.created);
-      this.load();
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.recurringApi.runNow().subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.runResult.set(res.created);
+        this.load();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.runResult.set(null);
+        this.error.set(err?.error?.message ?? 'Could not run the due rules. Nothing was created.');
+      },
     });
   }
 }

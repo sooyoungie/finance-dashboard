@@ -418,22 +418,29 @@ interface NavGroup {
           gap: 2px;
         }
         .content {
-          padding: 18px 14px 104px;
+          padding: 20px 14px 104px;
         }
         .page-head {
-          margin-bottom: 16px;
+          margin-bottom: 18px;
           gap: 12px;
+          min-height: 44px;
         }
         .page-head h1 {
+          flex: 1 1 auto;
           font-size: 1.65rem;
           letter-spacing: -0.03em;
         }
-        .page-head {
-          gap: 10px;
+        /* On a phone the decorative rule is squeezed into a 78px stub between
+           the title and the action, which reads as clutter and leaves the
+           button jammed against the title. Drop it and let space-between do
+           the separating. */
+        .page-head .rule {
+          display: none;
         }
         .head-action {
-          padding: 0 12px;
-          font-size: 0.82rem;
+          flex: none;
+          padding: 0 14px;
+          font-size: 0.84rem;
         }
         .dock {
           position: fixed;
@@ -476,19 +483,33 @@ interface NavGroup {
         }
         .dock-add {
           justify-self: center;
-          display: grid;
-          place-items: center;
           width: 46px;
           height: 46px;
           margin-bottom: 2px;
+        }
+        /* The shared ".dock a" and ".dock a mat-icon" rules (0,2,0 and 0,2,1)
+           outrank the single-class rules above and below them. That padding,
+           pill radius and 22px icon were showing through on this slot: the
+           glyph sat 2px below the circle's centre and 12px off its sides.
+           Re-stating the overrides with the same or higher specificity keeps
+           the plus centred and the circle round on every screen size. */
+        .dock a.dock-add {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          gap: 0;
           border-radius: 50%;
           background: var(--fd-pine);
           color: var(--fd-on-pine);
+          line-height: 1;
         }
-        .dock-add mat-icon {
+        .dock a.dock-add mat-icon {
+          display: block;
           font-size: 26px;
           width: 26px;
           height: 26px;
+          line-height: 1;
         }
         .dock-more {
           display: flex;
@@ -584,6 +605,19 @@ interface NavGroup {
         }
         .topbar .brand {
           font-size: 1.3rem;
+        }
+      }
+
+      /* Under 360px the longest title and a long action label cannot share
+         one line without clipping the title ("Subscriptio..."). Let the
+         action drop below the title, keeping whole words. */
+      @media (max-width: 359px) {
+        .page-head {
+          flex-wrap: wrap;
+          row-gap: 10px;
+        }
+        .page-head h1 {
+          flex-basis: 100%;
         }
       }
     `,

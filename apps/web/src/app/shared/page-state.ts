@@ -8,12 +8,15 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
-export type PageStateKind = 'loading' | 'error' | 'empty';
+export type PageStateKind = 'loading' | 'error';
 
 /**
- * One state surface for every feature: loading, broken and empty are three
- * different screens with different words. Loading is a skeleton in the shape
- * of the content, so the page never renders "Rp 0" before the data arrives.
+ * One state surface for every feature: loading and error are two different
+ * screens with different words. Loading is a skeleton in the shape of the
+ * content, so the page never renders "Rp 0" before the data arrives.
+ *
+ * Empty lists stay with their feature: "No accounts yet" sits inside the card
+ * that would hold them, and each one has its own shape.
  */
 @Component({
   selector: 'fd-page-state',
@@ -40,17 +43,6 @@ export type PageStateKind = 'loading' | 'error' | 'empty';
                 <mat-icon>refresh</mat-icon>
                 {{ retryLabel() }}
               </button>
-            }
-          </div>
-        </div>
-      }
-      @case ('empty') {
-        <div class="state empty">
-          <mat-icon aria-hidden="true">{{ icon() || 'inbox' }}</mat-icon>
-          <div class="body">
-            <strong>{{ title() }}</strong>
-            @if (message()) {
-              <p class="detail">{{ message() }}</p>
             }
           </div>
         </div>
@@ -107,9 +99,6 @@ export type PageStateKind = 'loading' | 'error' | 'empty';
       .state.error mat-icon {
         color: var(--fd-brick);
       }
-      .state.empty {
-        align-items: flex-start;
-      }
       .state mat-icon {
         flex: none;
         color: var(--fd-ink-soft);
@@ -153,7 +142,6 @@ export class PageState {
   readonly kind = input.required<PageStateKind>();
   readonly title = input('');
   readonly message = input('');
-  readonly icon = input('inbox');
   readonly retryLabel = input('Try again');
   /** Relative widths per skeleton line; defaults read like a list of rows. */
   readonly rows = input('96,84,72');
