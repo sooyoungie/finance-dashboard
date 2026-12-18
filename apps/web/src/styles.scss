@@ -539,13 +539,6 @@ html.dark .fd-badge.warn {
   color: var(--fd-marigold);
 }
 
-// A warning mark sits on a translucent marigold tile. In dark mode the tile is
-// dark, so the light-mode brown text would be unreadable; the glyph takes the
-// marigold itself instead.
-html.dark {
-  --fd-mark-warn: var(--fd-marigold);
-}
-
 // Auth screens
 .auth {
   min-height: 100dvh;

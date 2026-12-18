@@ -1,4 +1,4 @@
-import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
 import {
   NavigationEnd,
   Router,
@@ -70,7 +70,16 @@ interface NavGroup {
 
         <div class="spine-foot">
           <div class="who">
-            <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+            <!-- Brand book: the f. stamp is the avatar. The app icon already
+                 carries its own pine tile and rounded corners, so it sits on
+                 the spine as-is in both themes. -->
+            <img
+              class="avatar"
+              src="brand/app-icon.svg"
+              alt=""
+              width="30"
+              height="30"
+            />
             <div class="who-text">
               <strong>{{ user()?.displayName || 'You' }}</strong>
               <small>{{ user()?.email }}</small>
@@ -308,15 +317,9 @@ interface NavGroup {
       }
       .avatar {
         flex: none;
-        display: grid;
-        place-items: center;
+        display: block;
         width: 30px;
         height: 30px;
-        border-radius: 50%;
-        background: var(--fd-marigold);
-        color: #241a05;
-        font-size: 0.78rem;
-        font-weight: 700;
       }
       .who-text {
         min-width: 0;
@@ -646,12 +649,6 @@ export class Shell {
   readonly actions = inject(PageActions);
   private readonly feedback = inject(Feedback);
   readonly user = this.auth.user;
-
-  readonly initials = computed(() => {
-    const u = this.user();
-    const source = u?.displayName?.trim() || u?.email || '?';
-    return source.slice(0, 1).toUpperCase();
-  });
 
   readonly groups: NavGroup[] = [
     {

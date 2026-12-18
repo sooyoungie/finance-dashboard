@@ -11,7 +11,8 @@ interface TypeOption {
 /**
  * Segmented pill control for picking expense / income / transfer.
  * Replaces the stock Material button toggle with a style that matches the
- * "quiet ledger" design system: one raised chip inside a soft track.
+ * "quiet ledger" design system: one raised chip inside a soft track, flat per
+ * the brand book (no shadows on controls).
  */
 @Component({
   selector: 'fd-type-toggle',
@@ -73,8 +74,7 @@ interface TypeOption {
         cursor: pointer;
         transition:
           background-color 0.18s ease,
-          color 0.18s ease,
-          box-shadow 0.18s ease;
+          color 0.18s ease;
       }
 
       .chip mat-icon {
@@ -91,7 +91,9 @@ interface TypeOption {
       .chip.is-active {
         background: var(--mat-sys-primary);
         color: var(--mat-sys-on-primary);
-        box-shadow: 0 1px 2px color-mix(in srgb, var(--fd-pine-deep) 22%, transparent);
+        /* Brand book: buttons carry no shadows; the raised-chip look comes
+           from the colour step against the track, not an elevation. */
+        box-shadow: none;
       }
 
       .chip.is-active:hover {
