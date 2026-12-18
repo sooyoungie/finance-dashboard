@@ -689,10 +689,16 @@ const DARK_CHART: ChartPalette = {
         background: color-mix(in srgb, var(--fd-ink-soft) 16%, transparent);
         color: var(--fd-ink-soft);
       }
-      .mark.warn {
-        background: var(--fd-marigold);
-        color: #241a05;
-      }
+        .mark.warn {
+          /* A tinted tile with marigold ink, as in the design mock, so marigold
+             marks the item without becoming a solid surface. In dark mode the
+             tile sits over a dark card, so the glyph itself takes marigold. */
+          background: color-mix(in srgb, var(--fd-marigold) 26%, transparent);
+          color: #6d4f0e;
+        }
+        :host-context(html.dark) .mark.warn {
+          color: var(--fd-marigold);
+        }
 
       /* The older grid: charts and the recent list */
       .grid {
@@ -1300,6 +1306,17 @@ export class Dashboard implements OnDestroy {
     this.accountsApi.list().subscribe({
       next: (a) => {
         this.accounts.set(a);
+        // A new user has no account yet. Adding a transaction cannot work
+        // until one exists, so the head action opens account setup instead.
+        if (a.length === 0) {
+          this.actions.set({
+            label: 'Add an account',
+            icon: 'add',
+            run: () => {
+              document.location.href = '/accounts?add=1';
+            },
+          });
+        }
         done(true, 'accounts');
       },
       error: () => done(false, 'accounts'),

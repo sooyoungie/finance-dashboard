@@ -58,7 +58,26 @@ import { PageActions } from '../../core/page-actions';
   ],
   template: `
     <div class="page">
-      @if (formOpen()) {
+      @if (noAccounts()) {
+      <mat-card class="setup-account">
+        <mat-card-content>
+          <span class="setup-mark" aria-hidden="true"><mat-icon>account_balance_wallet</mat-icon></span>
+          <div class="setup-copy">
+            <strong>Set up an account first</strong>
+            <p>
+              A transaction lives in one of your accounts. Add the account you
+              pay from, or the one your salary lands in, and this page opens
+              up for adding transactions.
+            </p>
+          </div>
+          <button mat-flat-button type="button" class="setup-action" (click)="goToAccounts()">
+            <mat-icon>add</mat-icon>
+            Add an account
+          </button>
+        </mat-card-content>
+      </mat-card>
+      }
+      @if (formOpen() && !noAccounts()) {
       <mat-card>
         <mat-card-header>
           <mat-card-title>@if (editingId()) {Edit transaction} @else {Quick add}</mat-card-title>
@@ -155,7 +174,7 @@ import { PageActions } from '../../core/page-actions';
                action, so the ledger is not pushed down by paperwork.
                Hidden while the full form is open: two live submit buttons
                writing the same form state is a way to save the wrong thing. -->
-          @if (!formOpen()) {
+          @if (!formOpen() && !noAccounts()) {
           <form class="cmd" (ngSubmit)="quickAdd()">
             <div class="cmd-seg" role="group" aria-label="Kind of transaction">
               <button
@@ -416,7 +435,13 @@ import { PageActions } from '../../core/page-actions';
               hidden
               (change)="importCsv($event)"
             />
-            <button mat-flat-button type="button" (click)="fileInput.click()">
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="noAccounts()"
+              [attr.title]="noAccounts() ? 'Set up an account first before importing transactions' : null"
+              (click)="fileInput.click()"
+            >
               <mat-icon>upload</mat-icon>
               Import CSV
             </button>
@@ -445,6 +470,46 @@ import { PageActions } from '../../core/page-actions';
         display: flex;
         flex-direction: column;
         gap: 1rem;
+      }
+      .setup-account .mat-mdc-card-content {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px 18px;
+        padding: 18px 20px;
+      }
+      .setup-mark {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--fd-marigold) 22%, transparent);
+        color: var(--fd-pine);
+      }
+      :host-context(html.dark) .setup-mark {
+        color: var(--fd-marigold);
+      }
+      .setup-copy {
+        flex: 1 1 260px;
+        min-width: 0;
+      }
+      .setup-copy strong {
+        display: block;
+        font-family: var(--fd-font-display);
+        font-size: 1.08rem;
+        font-weight: 600;
+        color: var(--fd-ink);
+      }
+      .setup-copy p {
+        margin: 3px 0 0;
+        font-size: 0.88rem;
+        line-height: 1.45;
+        color: var(--fd-ink-soft);
+      }
+      .setup-action {
+        flex: none;
       }
       .toggles {
         margin-bottom: 0.75rem;
@@ -498,7 +563,8 @@ import { PageActions } from '../../core/page-actions';
         background: var(--fd-surface);
         color: var(--fd-ink);
         font-weight: 600;
-        box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+        /* Brand book: flat controls, no drop shadow on the active chip. */
+        box-shadow: none;
       }
       .cmd-amount,
       .cmd-pick {
@@ -734,9 +800,12 @@ import { PageActions } from '../../core/page-actions';
       .cell.amount.transfer {
         color: var(--mat-sys-on-surface-variant);
       }
-      .empty {
-        color: var(--mat-sys-on-surface-variant);
+      /* The empty row is a single sentence, not a five-column record: give it
+         the full width and centre it like the pager beneath it. */
+      .list li.empty {
+        display: flex;
         justify-content: center;
+        font-size: 0.9rem;
       }
       .pager {
         display: flex;
@@ -1004,10 +1073,33 @@ export class Transactions implements OnDestroy {
     note: '',
   };
 
+  /**
+   * A transaction needs an account to belong to. With zero accounts the
+   * account select is an empty box and every save ends in a 400, so the page
+   * must send the user to set one up first instead of offering a form that
+   * cannot work. Unknown (not yet loaded) is not the same as empty: the gate
+   * only opens once the account list has actually answered.
+   */
+  readonly accountsLoaded = signal(false);
+  readonly noAccounts = computed(
+    () => this.accountsLoaded() && this.accounts().length === 0,
+  );
+
   constructor() {
-    this.accountsApi.list().subscribe((accounts) => {
-      this.accounts.set(accounts);
-      this.form.accountId = accounts[0]?.id ?? '';
+    this.accountsApi.list().subscribe({
+      next: (accounts) => {
+        this.accounts.set(accounts);
+        this.accountsLoaded.set(true);
+        this.form.accountId = accounts[0]?.id ?? '';
+        // Before accounts arrive the page head offered Add transaction; with
+        // zero accounts that action cannot work, so it becomes account setup.
+        if (accounts.length === 0) {
+          this.actions.set({ label: 'Add an account', icon: 'add', run: () => this.goToAccounts() });
+        } else {
+          this.actions.set({ label: 'Add transaction', icon: 'add', run: () => this.openForm() });
+        }
+      },
+      error: () => this.accountsLoaded.set(true),
     });
     this.categoriesApi.list().subscribe((categories) => {
       this.categories.set(categories);
@@ -1044,6 +1136,10 @@ export class Transactions implements OnDestroy {
       icon: 'add',
       run: () => this.openForm(),
     });
+  }
+
+  goToAccounts(): void {
+    void this.router.navigate(['/accounts'], { queryParams: { add: 1 } });
   }
 
   ngOnDestroy(): void {
@@ -1089,6 +1185,10 @@ export class Transactions implements OnDestroy {
   }
 
   private openForm(): void {
+    if (this.noAccounts()) {
+      this.goToAccounts();
+      return;
+    }
     this.formOpen.set(true);
     // The quick-add form is the first thing on the page; focus it so a
     // keyboard user lands in the amount field rather than at the top.
@@ -1168,7 +1268,7 @@ export class Transactions implements OnDestroy {
    * common case.
    */
   quickAdd(): void {
-    if (!this.form.amount || this.busy()) {
+    if (!this.form.amount || this.busy() || this.noAccounts()) {
       return;
     }
     this.create();
@@ -1180,7 +1280,7 @@ export class Transactions implements OnDestroy {
 
   create(): void {
     const amount = Math.round(Number(this.form.amount) || 0);
-    if (amount <= 0 || !this.form.accountId || this.busy()) {
+    if (amount <= 0 || !this.form.accountId || this.busy() || this.noAccounts()) {
       return;
     }
     this.busy.set(true);
@@ -1462,7 +1562,7 @@ export class Transactions implements OnDestroy {
   importCsv(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
-    if (!file) {
+    if (!file || this.noAccounts()) {
       return;
     }
     const reader = new FileReader();

@@ -332,10 +332,13 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
         gap: 10px;
       }
       .sync {
-        --mdc-filled-button-container-color: var(--fd-marigold);
-        --mdc-filled-button-label-text-color: #241a05;
-        background: var(--fd-marigold) !important;
-        color: #241a05 !important;
+        /* The brand book keeps marigold as an accent, never a surface. On the
+           pine hero the primary button inverts to ivory with pine text, the
+           same pairing the active nav item uses on the spine. */
+        --mdc-filled-button-container-color: var(--fd-on-pine);
+        --mdc-filled-button-label-text-color: var(--fd-pine);
+        background: var(--fd-on-pine) !important;
+        color: var(--fd-pine) !important;
         white-space: nowrap;
       }
       .spinning {
@@ -392,6 +395,17 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
         gap: 8px;
         padding: 16px 22px 20px;
       }
+      /* On desktop between 901px and 1179px the two-column fx-grid squeezes
+         the board to about 350-460px. Four tiles there are ~70-98px wide,
+         and an amount like "19,735.79" needs 76px plus padding, so numbers
+         spilled over the tile border. Two tiles per row keep every amount
+         inside its card. Outside this band the board gets its full width
+         (single column at 900px and below, roomy at 1180px and up). */
+      @media (min-width: 901px) and (max-width: 1179px) {
+        .tiles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
       .tile {
         display: grid;
         gap: 2px;
@@ -407,9 +421,11 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
         color: var(--fd-ink-soft);
       }
       .num {
+        min-width: 0;
         font-family: var(--fd-font-display);
         font-size: 1.05rem;
         font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
       }
       .date {
         font-size: 0.66rem;

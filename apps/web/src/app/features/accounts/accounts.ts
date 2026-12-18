@@ -1,4 +1,5 @@
 import { Component, inject, OnDestroy, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -371,6 +372,7 @@ export class Accounts implements OnDestroy {
   private readonly api = inject(AccountsApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  private readonly route = inject(ActivatedRoute);
 
   readonly accounts = signal<Account[]>([]);
   readonly formOpen = signal(false);
@@ -392,6 +394,11 @@ export class Accounts implements OnDestroy {
 
   constructor() {
     this.load();
+    if (this.route.snapshot.queryParamMap.get('add')) {
+      // Sent here from a screen that needs an account first (transactions):
+      // open the form so the next step is right there.
+      this.formOpen.set(true);
+    }
     this.actions.set({
       label: 'Add an account',
       icon: 'add',

@@ -386,6 +386,42 @@ mat-card .mat-mdc-card-subtitle {
   outline: none;
 }
 
+// ---------------------------------------------------------------------------
+// Native date inputs inside Material fields
+// Material's text-field rules hide the calendar icon and collapse the input
+// to a 16px line inside a 56px field, so on desktop the picker would not open
+// and most clicks on the field missed the control entirely. Restore the
+// picker indicator and give the input the field's full height, so the whole
+// outlined box is one hit target and the icon sits where users look for it.
+// ---------------------------------------------------------------------------
+.mat-mdc-form-field input[type='date'] {
+  box-sizing: border-box;
+  /* Fill the whole outlined box instead of the 28px text line Material leaves
+     behind: the field padding is mirrored as negative margin so the visible
+     text stays centered while every pixel of the box hits the input. */
+  height: 60px;
+  margin-block: -16px;
+  padding-block: 16px;
+  cursor: pointer;
+}
+
+.mat-mdc-form-field input[type='date']::-webkit-calendar-picker-indicator {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+html.dark .mat-mdc-form-field input[type='date']::-webkit-calendar-picker-indicator {
+  filter: invert(0.85) sepia(0.35) saturate(2.4) hue-rotate(4deg);
+}
+
+.mat-mdc-form-field input[type='date']::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
 // In the dark theme every surface is near-black, so the pine ring vanished
 // (1.2:1). The ring goes marigold everywhere there; the light theme keeps pine.
 html.dark :where(a, button, [tabindex], input, select, textarea, summary, mat-tree-node):focus-visible,

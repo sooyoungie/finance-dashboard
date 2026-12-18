@@ -110,7 +110,9 @@ export class Register {
     this.loading.set(true);
     this.error.set(null);
     this.auth.register(this.form.getRawValue()).subscribe({
-      next: () => void this.router.navigate(['/']),
+      // A fresh account has nowhere to put a transaction yet, so the first
+      // stop after sign-up is setting up an account.
+      next: () => void this.router.navigate(['/accounts'], { queryParams: { add: 1 } }),
       error: (err: HttpErrorResponse) => {
         this.error.set(err.error?.message ?? 'Registration failed');
         this.loading.set(false);
