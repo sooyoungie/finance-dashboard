@@ -25,7 +25,13 @@ import { AuthService } from '../../../core/auth/auth.service';
   template: `
     <div class="auth">
       <aside class="auth-brand">
-        <span class="auth-logo">finance<b>.</b></span>
+        <img
+          class="auth-lockup"
+          src="brand/logo-reverse.svg"
+          alt="Fincodi. A calmer ledger."
+          width="216"
+          height="58"
+        />
         <div>
           <p class="auth-statement">Every rupiah, accounted for.</p>
           <span class="auth-rule" aria-hidden="true"></span>

@@ -529,18 +529,11 @@ html.dark {
   overflow: hidden;
 }
 
-.auth-logo {
-  font-family: var(--fd-font-display);
-  font-size: 1.55rem;
-  letter-spacing: -0.03em;
-  color: var(--fd-on-pine);
-  text-decoration: none;
+.auth-lockup {
+  display: block;
+  width: 216px;
+  height: auto;
   align-self: flex-start;
-}
-
-.auth-logo b {
-  color: var(--fd-marigold);
-  font-weight: inherit;
 }
 
 .auth-statement {

@@ -42,7 +42,12 @@ interface NavGroup {
     <div class="shell">
       <aside class="spine">
         <a class="brand" routerLink="/">
-          <span>finance</span><b>.</b>
+          <img
+            src="brand/wordmark-reverse.svg"
+            alt="Fincodi"
+            width="132"
+            height="36"
+          />
         </a>
 
         <nav class="nav">
@@ -90,7 +95,18 @@ interface NavGroup {
 
       <div class="main">
         <header class="topbar">
-          <a class="brand" routerLink="/"><span>finance</span><b>.</b></a>
+          <a class="brand" routerLink="/">
+            <img
+              [src]="
+                theme.theme() === 'dark'
+                  ? 'brand/wordmark-reverse.svg'
+                  : 'brand/wordmark-primary.svg'
+              "
+              alt="Fincodi"
+              width="114"
+              height="31"
+            />
+          </a>
           <div class="topbar-actions">
             <button
               mat-icon-button
@@ -224,17 +240,15 @@ interface NavGroup {
       }
       .brand {
         padding: 0 10px;
-        font-family: var(--fd-font-display);
-        font-size: 1.55rem;
-        font-weight: 600;
-        letter-spacing: -0.04em;
-        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
         text-decoration: none;
-        color: var(--fd-on-pine);
       }
-      .brand b {
-        color: var(--fd-marigold);
-        font-weight: inherit;
+      .brand img {
+        display: block;
+        height: 36px;
+        width: auto;
       }
       .nav {
         display: flex;
@@ -409,9 +423,10 @@ interface NavGroup {
           border-bottom: 1px solid var(--fd-line);
         }
         .topbar .brand {
-          color: var(--fd-ink);
           padding: 0;
-          font-size: 1.35rem;
+        }
+        .topbar .brand img {
+          height: 31px;
         }
         .topbar-actions {
           display: flex;
@@ -603,8 +618,8 @@ interface NavGroup {
         .topbar {
           padding: 10px 14px;
         }
-        .topbar .brand {
-          font-size: 1.3rem;
+        .topbar .brand img {
+          height: 28px;
         }
       }
 

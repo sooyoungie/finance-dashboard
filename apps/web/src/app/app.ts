@@ -14,7 +14,13 @@ import { AuthService } from './core/auth/auth.service';
     @if (auth.restoring()) {
       <div class="boot" role="status" aria-live="polite">
         <div class="boot-card">
-          <span class="boot-mark" aria-hidden="true"></span>
+          <img
+            class="boot-mark"
+            src="brand/app-icon.svg"
+            alt=""
+            width="40"
+            height="40"
+          />
           <strong>Fincodi</strong>
           <span class="boot-note">Restoring your session…</span>
           <span class="boot-bar" aria-hidden="true"></span>
@@ -28,7 +34,13 @@ import { AuthService } from './core/auth/auth.service';
     @if (auth.restoreFailed()) {
       <div class="boot" role="alert">
         <div class="boot-card">
-          <span class="boot-mark" aria-hidden="true"></span>
+          <img
+            class="boot-mark"
+            src="brand/app-icon.svg"
+            alt=""
+            width="40"
+            height="40"
+          />
           <strong>Can't reach Fincodi</strong>
           <span class="boot-note">Your session could not be checked. Your data has not changed.</span>
           <button type="button" class="boot-retry" (click)="retry()">Try again</button>
@@ -53,12 +65,10 @@ import { AuthService } from './core/auth/auth.service';
         text-align: center;
       }
       .boot-mark {
+        display: block;
         width: 40px;
         height: 40px;
         margin-bottom: 6px;
-        border-radius: 12px;
-        background: var(--fd-pine);
-        box-shadow: inset 0 0 0 6px var(--fd-marigold);
       }
       .boot-card strong {
         font-size: 1.1rem;
