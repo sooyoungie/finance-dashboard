@@ -794,14 +794,13 @@ export class Subscriptions implements OnDestroy {
     this.subscriptions.set(this.subscriptions().filter((row) => row.id !== sub.id));
     this.feedback.offer(
       `Deleted the ${sub.name} subscription`,
-      () => {
-        this.subscriptionsApi.remove(sub.id).subscribe(() => this.load());
-      },
+      () => this.subscriptionsApi.remove(sub.id),
       () => {
         const rows = [...this.subscriptions()];
         rows.splice(Math.max(0, index), 0, sub);
         this.subscriptions.set(rows);
       },
+      () => this.load(),
     );
   }
 

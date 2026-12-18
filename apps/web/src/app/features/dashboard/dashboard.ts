@@ -357,8 +357,11 @@ const DARK_CHART: ChartPalette = {
         <mat-card-header>
           <mat-card-title>Balance forecast</mat-card-title>
           <mat-card-subtitle>
-            Next 6 months at
-            {{ forecast()?.averageMonthlyNetMinor | currencyMinor }} / month net
+            @if (!booting() && !failed.forecast && forecast(); as f) {
+              Next 6 months at {{ f.averageMonthlyNetMinor | currencyMinor }} / month net
+            } @else {
+              Six month projection
+            }
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>

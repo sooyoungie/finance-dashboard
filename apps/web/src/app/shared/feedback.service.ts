@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
+import { Observable } from 'rxjs';
 
 /**
  * The only two things an action needs to say afterwards: it happened, or it
@@ -14,14 +15,26 @@ import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
 @Injectable({ providedIn: 'root' })
 export class Feedback {
   private readonly snack = inject(MatSnackBar);
-  private open: { ref: MatSnackBarRef<unknown>; commit: () => void } | null = null;
+  private open: {
+    ref: MatSnackBarRef<unknown>;
+    commit: () => Observable<unknown>;
+    undo?: () => void;
+    refresh?: () => void;
+  } | null = null;
 
   /**
    * @param message what just went away, in plain words ("Transaction deleted")
-   * @param commit the real delete, run only if the offer times out
+   * @param commit the real request, sent only if the offer times out; the row
+   *   is already off the screen, so a failure is reported and undone
    * @param undo put the row back on screen and restore any counters
+   * @param refresh reload the list after the server confirms the delete
    */
-  offer(message: string, commit: () => void, undo?: () => void): void {
+  offer(
+    message: string,
+    commit: () => Observable<unknown>,
+    undo?: () => void,
+    refresh?: () => void,
+  ): void {
     // A second delete while the first is still undoable finishes the first
     // one first, so no row can be left hidden under two pending offers.
     this.flush();
@@ -31,7 +44,7 @@ export class Feedback {
       horizontalPosition: 'center',
       verticalPosition: 'bottom',
     });
-    const entry = { ref, commit };
+    const entry = { ref, commit, undo, refresh };
     this.open = entry;
 
     ref.onAction().subscribe(() => {
@@ -46,7 +59,7 @@ export class Feedback {
         return;
       }
       this.open = null;
-      commit();
+      this.send(entry, true);
     });
   }
 
@@ -67,6 +80,22 @@ export class Feedback {
       return;
     }
     entry.ref.dismiss();
-    entry.commit();
+    // No screen is left to report a failure on, so only the success path runs.
+    this.send(entry, false);
+  }
+
+  private send(entry: NonNullable<Feedback['open']>, report: boolean): void {
+    entry.commit().subscribe({
+      next: () => entry.refresh?.(),
+      error: () => {
+        if (!report) {
+          return;
+        }
+        // The row is already off the screen, so a silent failure would read as
+        // a delete that happened. Put it back and say what went wrong.
+        entry.undo?.();
+        this.notice('That delete did not go through. The item is back where it was.');
+      },
+    });
   }
 }

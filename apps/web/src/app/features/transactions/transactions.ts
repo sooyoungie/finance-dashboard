@@ -1009,12 +1009,18 @@ export class Transactions implements OnDestroy {
     this.route.queryParamMap
       .pipe(skip(1), takeUntilDestroyed())
       .subscribe((params) => {
-        if (!this.readUrl(params)) {
-          return;
+        // `add` is not a view: the dock's centre + changes only that flag, and
+        // readUrl correctly reports "nothing to reload". So it is read before
+        // the early return, or the button would be dead on this very page.
+        const wantAdd = params.has('add');
+        if (this.readUrl(params)) {
+          this.load();
         }
-        this.load();
-        if (params.get('add')) {
+        if (wantAdd) {
           this.openForm();
+        } else {
+          // Back out of ?add=1 must close the form, not leave it orphaned.
+          this.formOpen.set(false);
         }
       });
     this.actions.set({
@@ -1117,8 +1123,10 @@ export class Transactions implements OnDestroy {
         },
         error: () => {
           this.listLoading.set(false);
-          // Keep whatever was on screen; never paint an empty ledger over a
-          // failed request, because that reads as "you have no money".
+          // The rows stay in the signal, but the template shows the error
+          // panel instead of the list: stale rows under a failure banner read
+          // as "this is the current result". The panel says nothing changed
+          // and offers Try again.
           this.listError.set('load-failed');
         },
       });
@@ -1253,15 +1261,14 @@ export class Transactions implements OnDestroy {
     this.total.update((n) => Math.max(0, n - 1));
     this.feedback.offer(
       'Transaction deleted',
-      () => {
-        this.txApi.remove(tx.id).subscribe(() => this.load());
-      },
+      () => this.txApi.remove(tx.id),
       () => {
         const rows = [...this.transactions()];
         rows.splice(Math.max(0, index), 0, tx);
         this.transactions.set(rows);
         this.total.update((n) => n + 1);
       },
+      () => this.load(),
     );
   }
 

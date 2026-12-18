@@ -26,6 +26,7 @@ export const authGuard: CanActivateFn = () => {
   return restore$.pipe(
     map(() => {
       auth.restoring.set(false);
+      auth.restoreFailed.set(false);
       return true;
     }),
     catchError((error) => {
@@ -35,9 +36,12 @@ export const authGuard: CanActivateFn = () => {
         auth.clearSession();
         return of(router.createUrlTree(['/login']));
       }
-      // Network trouble or a server error: keep the user here and let the
-      // page show its own "couldn't load, try again" state.
-      return of(true);
+      // Network trouble or a server error is not a "you are logged out", but
+      // it is not a green light either: mounting the shell with no user shows
+      // an empty "You" and eight silent 401s. Block the route and let the app
+      // root explain it with a retry.
+      auth.restoreFailed.set(true);
+      return of(false);
     }),
   );
 };

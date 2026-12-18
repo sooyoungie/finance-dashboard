@@ -12,6 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../core/auth/auth.service';
 import { PageActions } from '../../core/page-actions';
 import { ThemeService } from '../../core/theme/theme.service';
+import { Feedback } from '../../shared/feedback.service';
 
 interface NavItem {
   path: string;
@@ -19,6 +20,8 @@ interface NavItem {
   short?: string;
   icon: string;
   exact: boolean;
+  /** The dock's centre button: not a destination, it opens the ledger's form. */
+  add?: boolean;
 }
 
 interface NavGroup {
@@ -124,8 +127,8 @@ interface NavGroup {
         </main>
 
         <nav class="dock">
-          @for (item of dockSlots; track item.path) {
-            @if (item.path === '/transactions?add') {
+          @for (item of dockSlots; track item.label) {
+            @if (item.add) {
               <!-- Centre slot: adding an entry is reachable from every screen,
                    which is the one thing the old nine-item dock did not do. -->
               <a
@@ -147,15 +150,28 @@ interface NavGroup {
             </a>
             }
           }
-          <button type="button" class="dock-more" (click)="moreOpen.set(true)">
+          <button
+            type="button"
+            class="dock-more"
+            [attr.aria-expanded]="moreOpen()"
+            aria-controls="more-sheet"
+            (click)="openMore()"
+          >
             <mat-icon>more_horiz</mat-icon>
             <span>More</span>
           </button>
         </nav>
 
         @if (moreOpen()) {
-          <div class="sheet-scrim" (click)="moreOpen.set(false)"></div>
-          <div class="sheet" role="dialog" aria-modal="true" aria-label="More destinations">
+          <div class="sheet-scrim" (click)="closeMore()"></div>
+          <div
+            class="sheet"
+            id="more-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="More destinations"
+            tabindex="-1"
+          >
             <span class="sheet-grip" aria-hidden="true"></span>
             <div class="sheet-list">
               @for (item of moreItems; track item.path) {
@@ -163,7 +179,7 @@ interface NavGroup {
                   [routerLink]="item.path"
                   routerLinkActive="active"
                   [routerLinkActiveOptions]="{ exact: item.exact }"
-                  (click)="moreOpen.set(false)"
+                  (click)="closeMore()"
                 >
                   <mat-icon>{{ item.icon }}</mat-icon>
                   {{ item.label }}
@@ -579,6 +595,7 @@ export class Shell {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly actions = inject(PageActions);
+  private readonly feedback = inject(Feedback);
   readonly user = this.auth.user;
 
   readonly initials = computed(() => {
@@ -622,7 +639,7 @@ export class Shell {
   readonly dockSlots: NavItem[] = [
     { path: '/', label: 'Overview', icon: 'space_dashboard', exact: true },
     { path: '/transactions', label: 'Ledger', icon: 'receipt_long', exact: false },
-    { path: '/transactions?add', label: 'Add', icon: 'add', exact: false },
+    { path: '/transactions', label: 'Add', icon: 'add', exact: false, add: true },
     { path: '/budgets', label: 'Budgets', icon: 'pie_chart', exact: false },
   ];
   /** Everything the old dock tried to show at once. */
@@ -642,7 +659,13 @@ export class Shell {
     this.section.set(this.sectionFor(this.router.url));
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe((e) => this.section.set(this.sectionFor(e.urlAfterRedirects)));
+      .subscribe((e) => {
+        this.section.set(this.sectionFor(e.urlAfterRedirects));
+        // A row taken off the screen by an undo offer is only deleted once
+        // that offer expires. Leaving the page now would strand it, so the
+        // delete is sent on the way out.
+        this.feedback.flush();
+      });
   }
 
   private sectionFor(url: string): string {
@@ -656,15 +679,72 @@ export class Shell {
   }
 
   closeAndLogout(): void {
-    this.moreOpen.set(false);
+    this.closeMore();
     this.auth.logout();
+  }
+
+  /**
+   * The sheet says `aria-modal`, so it has to behave like a dialog: move focus
+   * into it, keep Tab inside, and hand focus back to the button that opened it.
+   */
+  openMore(): void {
+    this.moreOpen.set(true);
+    setTimeout(() => {
+      const sheet = document.getElementById('more-sheet');
+      const first = sheet?.querySelector<HTMLElement>('a, button');
+      first?.focus();
+    }, 40);
+  }
+
+  closeMore(): void {
+    if (!this.moreOpen()) {
+      return;
+    }
+    this.moreOpen.set(false);
+    const trigger = document.querySelector<HTMLElement>('.dock-more');
+    trigger?.focus();
+  }
+
+  /** Tab cycles inside the open sheet instead of walking into the page behind. */
+  // Plain `keydown`, not `keydown.tab`: Angular's key binding requires the
+  // listed modifiers to match exactly, so `keydown.tab` never fires for
+  // Shift+Tab and the reverse wrap with it. The key is checked here instead.
+  @HostListener('document:keydown', ['$event'])
+  onTab(event: Event): void {
+    const key = event as KeyboardEvent;
+    if (key.key !== 'Tab') {
+      return;
+    }
+    const shift = key.shiftKey;
+    if (!this.moreOpen()) {
+      return;
+    }
+    const sheet = document.getElementById('more-sheet');
+    if (!sheet) {
+      return;
+    }
+    const stops = Array.from(
+      sheet.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'),
+    );
+    if (stops.length === 0) {
+      return;
+    }
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const active = document.activeElement;
+    const inside = active instanceof Node && sheet.contains(active);
+    if (shift && (active === first || !inside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!shift && (active === last || !inside)) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   /** A modal sheet has to answer Escape; the scrim alone is mouse-only. */
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    if (this.moreOpen()) {
-      this.moreOpen.set(false);
-    }
+    this.closeMore();
   }
 }

@@ -498,14 +498,13 @@ export class Accounts implements OnDestroy {
     this.accounts.set(this.accounts().filter((row) => row.id !== account.id));
     this.feedback.offer(
       `Deleted "${account.name}". Its transactions are kept but hidden`,
-      () => {
-        this.api.remove(account.id).subscribe(() => this.load());
-      },
+      () => this.api.remove(account.id),
       () => {
         const rows = [...this.accounts()];
         rows.splice(Math.max(0, index), 0, account);
         this.accounts.set(rows);
       },
+      () => this.load(),
     );
   }
 }

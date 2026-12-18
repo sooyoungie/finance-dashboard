@@ -371,14 +371,13 @@ export class Budgets implements OnDestroy {
     this.budgets.set(this.budgets().filter((row) => row.id !== budget.id));
     this.feedback.offer(
       `Removed the ${budget.categoryName} budget`,
-      () => {
-        this.budgetsApi.remove(budget.id).subscribe(() => this.load());
-      },
+      () => this.budgetsApi.remove(budget.id),
       () => {
         const rows = [...this.budgets()];
         rows.splice(Math.max(0, index), 0, budget);
         this.budgets.set(rows);
       },
+      () => this.load(),
     );
   }
 }

@@ -591,14 +591,13 @@ export class Recurring implements OnDestroy {
     this.rules.set(this.rules().filter((row) => row.id !== rule.id));
     this.feedback.offer(
       'Rule deleted. Past transactions stay',
-      () => {
-        this.recurringApi.remove(rule.id).subscribe(() => this.load());
-      },
+      () => this.recurringApi.remove(rule.id),
       () => {
         const rows = [...this.rules()];
         rows.splice(Math.max(0, index), 0, rule);
         this.rules.set(rows);
       },
+      () => this.load(),
     );
   }
 

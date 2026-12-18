@@ -21,6 +21,20 @@ import { AuthService } from './core/auth/auth.service';
         </div>
       </div>
     }
+
+    <!-- The session could not be checked: offline, or the server did not
+         answer. Blocking the screen is the honest choice: entering with no
+         user shows an empty account and a wall of failed requests. -->
+    @if (auth.restoreFailed()) {
+      <div class="boot" role="alert">
+        <div class="boot-card">
+          <span class="boot-mark" aria-hidden="true"></span>
+          <strong>Can't reach Fincodi</strong>
+          <span class="boot-note">Your session could not be checked. Your data has not changed.</span>
+          <button type="button" class="boot-retry" (click)="retry()">Try again</button>
+        </div>
+      </div>
+    }
   `,
   styles: [
     `
@@ -30,7 +44,7 @@ import { AuthService } from './core/auth/auth.service';
         z-index: 900;
         display: grid;
         place-items: center;
-        background: var(--fd-paper);
+        background: var(--fd-bg);
       }
       .boot-card {
         display: grid;
@@ -54,6 +68,17 @@ import { AuthService } from './core/auth/auth.service';
       .boot-note {
         font-size: 0.82rem;
         color: var(--fd-ink-soft);
+      }
+      .boot-retry {
+        margin-top: 16px;
+        padding: 9px 18px;
+        border: 1px solid var(--fd-line-strong);
+        border-radius: 10px;
+        background: var(--fd-surface);
+        color: var(--fd-ink);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
       }
       .boot-bar {
         display: block;
@@ -102,5 +127,10 @@ export class App {
     event.preventDefault();
     main.focus({ preventScroll: true });
     main.scrollIntoView({ block: 'start' });
+  }
+
+  /** Re-runs the session restore that could not reach the server. */
+  retry(): void {
+    window.location.reload();
   }
 }

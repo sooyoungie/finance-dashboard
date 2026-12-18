@@ -372,14 +372,13 @@ export class Goals implements OnDestroy {
     this.goals.set(this.goals().filter((row) => row.id !== goal.id));
     this.feedback.offer(
       `Deleted the goal "${goal.name}"`,
-      () => {
-        this.goalsApi.remove(goal.id).subscribe(() => this.load());
-      },
+      () => this.goalsApi.remove(goal.id),
       () => {
         const rows = [...this.goals()];
         rows.splice(Math.max(0, index), 0, goal);
         this.goals.set(rows);
       },
+      () => this.load(),
     );
   }
 }

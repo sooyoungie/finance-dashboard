@@ -28,6 +28,9 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.user() !== null);
   /** True while the app is trying to restore a session on boot. */
   readonly restoring = signal(false);
+  // `/me` could not be reached (offline or 5xx). Not a logout, and not a
+  // reason to mount a shell with no user: the app root offers a retry.
+  readonly restoreFailed = signal(false);
 
   /** One in-flight refresh, shared, so concurrent 401s rotate the token once. */
   private refresh$: Observable<{ accessToken: string }> | null = null;
@@ -97,6 +100,7 @@ export class AuthService {
     this.accessToken.set(null);
     this.user.set(null);
     this.refresh$ = null;
+    this.restoreFailed.set(false);
     writeToken(null);
     void this.router.navigate(['/login']);
   }

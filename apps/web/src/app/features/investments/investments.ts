@@ -137,6 +137,13 @@ import { PageActions } from '../../core/page-actions';
         <mat-card-content>
           @if (portfolioLoading()) {
             <fd-page-state kind="loading" rows="80,62,74" />
+          } @else if (portfolioError()) {
+            <fd-page-state
+              kind="error"
+              title="Couldn't load your holdings"
+              message="The server did not answer. Nothing here has changed."
+              (retry)="load()"
+            />
           } @else {
           @for (holding of portfolio()?.holdings ?? []; track holding.id) {
             <div class="holding">
@@ -256,6 +263,14 @@ import { PageActions } from '../../core/page-actions';
           <mat-card-title>Investment transactions</mat-card-title>
         </mat-card-header>
         <mat-card-content>
+          @if (txError()) {
+            <fd-page-state
+              kind="error"
+              title="Couldn't load your transactions"
+              message="The server did not answer. Nothing here has changed."
+              (retry)="load()"
+            />
+          } @else {
           @for (tx of transactions(); track tx.id) {
             <div class="tx">
               <span class="badge">{{ tx.type }}</span>
@@ -266,6 +281,7 @@ import { PageActions } from '../../core/page-actions';
             </div>
           } @empty {
             <p class="muted">No investment transactions yet.</p>
+          }
           }
         </mat-card-content>
       </mat-card>
@@ -539,6 +555,10 @@ export class Investments implements OnDestroy {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly portfolioLoading = signal(true);
+  // A failed request must not read as "you own nothing": keep the failure as
+  // state and let the cards show an error with a retry, like every other page.
+  readonly portfolioError = signal(false);
+  readonly txError = signal(false);
 
   readonly txTypes: InvestmentTxType[] = ['buy', 'sell', 'dividend', 'fee'];
 
@@ -574,6 +594,8 @@ export class Investments implements OnDestroy {
 
   load(): void {
     this.portfolioLoading.set(this.portfolio() === null);
+    this.portfolioError.set(false);
+    this.txError.set(false);
     this.investmentsApi.portfolio().subscribe({
       next: (p) => {
         this.portfolioLoading.set(false);
@@ -582,11 +604,14 @@ export class Investments implements OnDestroy {
           this.txForm.assetId = p.holdings[0].id;
         }
       },
-      error: () => this.portfolioLoading.set(false),
+      error: () => {
+        this.portfolioLoading.set(false);
+        this.portfolioError.set(true);
+      },
     });
     this.investmentsApi.transactions().subscribe({
       next: (t) => this.transactions.set(t),
-      error: () => this.transactions.set([]),
+      error: () => this.txError.set(true),
     });
   }
 
@@ -629,16 +654,16 @@ export class Investments implements OnDestroy {
     const index = this.portfolio()?.holdings.indexOf(holding) ?? -1;
     const current = this.portfolio();
     if (current) {
-      this.portfolio.set({
-        ...current,
-        holdings: current.holdings.filter((row) => row.id !== holding.id),
-      });
+      this.portfolio.set(
+        this.withHoldings(
+          current,
+          current.holdings.filter((row) => row.id !== holding.id),
+        ),
+      );
     }
     this.feedback.offer(
       `Deleted ${holding.name}. Its investment transactions go with it`,
-      () => {
-        this.handle(this.investmentsApi.removeAsset(holding.id));
-      },
+      () => this.investmentsApi.removeAsset(holding.id),
       () => {
         const snapshot = this.portfolio();
         if (!snapshot) {
@@ -646,9 +671,39 @@ export class Investments implements OnDestroy {
         }
         const rows = [...snapshot.holdings];
         rows.splice(Math.max(0, index), 0, holding);
-        this.portfolio.set({ ...snapshot, holdings: rows });
+        this.portfolio.set(this.withHoldings(snapshot, rows));
       },
+      () => this.load(),
     );
+  }
+
+  // The server returns the totals alongside the holdings; after a local remove
+  // or restore they have to be rebuilt the same way so the cards never show a
+  // summary that disagrees with the list under them.
+  private withHoldings(portfolio: Portfolio, holdings: Holding[]): Portfolio {
+    let totalCost = 0;
+    let totalValue = 0;
+    const byType = new Map<string, number>();
+    for (const h of holdings) {
+      const cost = Number(h.costBasisMinor) || 0;
+      const value = Number(h.marketValueMinor) || 0;
+      totalCost += cost;
+      totalValue += value;
+      byType.set(h.type, (byType.get(h.type) ?? 0) + value);
+    }
+    const totalGain = totalValue - totalCost;
+    return {
+      ...portfolio,
+      holdings,
+      totalCostMinor: totalCost,
+      totalValueMinor: totalValue,
+      totalGainMinor: totalGain,
+      totalGainPct: totalCost > 0 ? Math.round((totalGain / totalCost) * 1000) / 10 : null,
+      allocation: [...byType].map(([type, valueMinor]) => ({
+        type: type as AssetType,
+        valueMinor,
+      })),
+    };
   }
 
   addPrice(holding: Holding): void {
