@@ -4,10 +4,6 @@ import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
-import * as echarts from 'echarts/core';
-import { BarChart, LineChart, PieChart } from 'echarts/charts';
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
 import { AccountsApi } from '../../core/api/accounts.api';
 import { BudgetsApi } from '../../core/api/budgets.api';
@@ -30,15 +26,12 @@ import { ThemeService } from '../../core/theme/theme.service';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
 import { PageState } from '../../shared/page-state';
 
-echarts.use([
-  BarChart,
-  LineChart,
-  PieChart,
-  GridComponent,
-  LegendComponent,
-  TooltipComponent,
-  CanvasRenderer,
-]);
+/**
+ * ECharts is a large module (bar, line, pie plus canvas renderer). Keeping the
+ * import here means the browser fetches and evaluates it only once a chart is
+ * actually about to be drawn, after the headline and hero have painted.
+ */
+const loadCharts = () => import('./dashboard-charts');
 
 interface ChartPalette {
   ink: string;
@@ -88,9 +81,9 @@ const DARK_CHART: ChartPalette = {
     PageState,
   ],
   template: `
-    @if (!booting() && !broke() && !failed.insights) {
-      <p class="lede">{{ headline() }}</p>
-    }
+    <p class="lede" [class.lede-hidden]="ledeHidden()">
+      {{ headline() }}
+    </p>
 
     @if (broke()) {
       <fd-page-state
@@ -102,8 +95,14 @@ const DARK_CHART: ChartPalette = {
     } @else {
       <section class="answer">
         <div class="answer-left">
-          @if (booting()) {
+          @if (loading().accounts) {
             <strong class="answer-value answer-skeleton" aria-hidden="true"></strong>
+            <span class="answer-sub answer-sub-skeleton" aria-hidden="true"></span>
+            <span class="answer-accounts answer-accounts-skeleton" aria-hidden="true">
+              @for (row of placeholderRows; track row) {
+                <i class="account-bar"></i>
+              }
+            </span>
           } @else if (failed.accounts && accounts().length === 0) {
             <strong class="answer-value answer-error">
               <mat-icon aria-hidden="true">cloud_off</mat-icon>
@@ -127,7 +126,7 @@ const DARK_CHART: ChartPalette = {
               Across {{ accounts().length }} account{{ accounts().length === 1 ? '' : 's' }}
             </span>
           }
-          @if (!booting() && !failed.accounts && accounts().length) {
+          @if (!loading().accounts && !failed.accounts && accounts().length) {
             <!-- One row per account instead of one pipe-joined sentence: at
                  360px the single line folded onto a second line mid-name
                  ("GoPay" then "-1.710.000"), and a name split across lines
@@ -148,7 +147,7 @@ const DARK_CHART: ChartPalette = {
           <div class="flow-row">
             <dt>Income this month</dt>
             <dd class="up">
-              @if (booting()) {
+              @if (loading().summary) {
                 <span class="stat-skeleton" aria-hidden="true"></span>
               } @else if (failed.summary) {
                 <span class="stale-note" title="Could not refresh this month">stale</span>
@@ -161,7 +160,7 @@ const DARK_CHART: ChartPalette = {
           <div class="flow-row">
             <dt>Expenses this month</dt>
             <dd class="down">
-              @if (booting()) {
+              @if (loading().summary) {
                 <span class="stat-skeleton" aria-hidden="true"></span>
               } @else if (failed.summary) {
                 <span class="stale-note" title="Could not refresh this month">stale</span>
@@ -173,7 +172,7 @@ const DARK_CHART: ChartPalette = {
           <div class="flow-row">
             <dt>Net</dt>
             <dd [class.down]="num(summary()?.netMinor) < 0">
-              @if (booting()) {
+              @if (loading().summary) {
                 <span class="stat-skeleton" aria-hidden="true"></span>
               } @else if (failed.summary) {
                 <span class="stale-note" title="Could not refresh this month">stale</span>
@@ -200,8 +199,10 @@ const DARK_CHART: ChartPalette = {
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (booting()) {
-            <fd-page-state kind="loading" title="Checking what needs you" rows="84,72,88" />
+          @if (loading().budgets || loading().subscriptions || loading().accounts) {
+            <div class="loading-slot slot-attention">
+              <fd-page-state kind="loading" title="Checking what needs you" rows="84,72,88" />
+            </div>
           } @else {
             <ul class="attention">
               @for (b of watchedBudgets(); track b.id) {
@@ -276,8 +277,10 @@ const DARK_CHART: ChartPalette = {
           <mat-card-subtitle>Where the money moved</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (booting()) {
-            <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
+          @if (loading().cashflow) {
+            <div class="loading-slot slot-chart">
+              <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
+            </div>
           } @else if (failed.cashflow) {
             <fd-page-state
               kind="error"
@@ -299,8 +302,10 @@ const DARK_CHART: ChartPalette = {
           <mat-card-subtitle>This month</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (booting()) {
-            <fd-page-state kind="loading" title="Loading categories" rows="72,96,60" />
+          @if (loading().categories) {
+            <div class="loading-slot slot-chart">
+              <fd-page-state kind="loading" title="Loading categories" rows="72,96,60" />
+            </div>
           } @else if (failed.categories) {
             <fd-page-state kind="error" title="Spending did not load" (retry)="load()" />
           } @else if (categoryTotals().length) {
@@ -317,8 +322,10 @@ const DARK_CHART: ChartPalette = {
           <mat-card-subtitle>Compared with last month</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (booting()) {
-            <fd-page-state kind="loading" title="Loading insights" rows="60,88,72" />
+          @if (loading().insights) {
+            <div class="loading-slot slot-insights">
+              <fd-page-state kind="loading" title="Loading insights" rows="60,88,72" />
+            </div>
           } @else if (failed.insights) {
             <fd-page-state kind="error" title="Insights did not load" (retry)="load()" />
           } @else {
@@ -370,7 +377,7 @@ const DARK_CHART: ChartPalette = {
         <mat-card-header>
           <mat-card-title>Balance forecast</mat-card-title>
           <mat-card-subtitle>
-            @if (!booting() && !failed.forecast && forecast(); as f) {
+            @if (!loading().forecast && !failed.forecast && forecast(); as f) {
               Next 6 months at {{ f.averageMonthlyNetMinor | currencyMinor }} / month net
             } @else {
               Six month projection
@@ -378,8 +385,10 @@ const DARK_CHART: ChartPalette = {
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (booting()) {
-            <fd-page-state kind="loading" title="Loading forecast" rows="100,92,84,92" />
+          @if (loading().forecast) {
+            <div class="loading-slot slot-chart">
+              <fd-page-state kind="loading" title="Loading forecast" rows="100,92,84,92" />
+            </div>
           } @else if (failed.forecast) {
             <fd-page-state kind="error" title="Forecast did not load" (retry)="load()" />
           } @else if (forecast()?.months?.length) {
@@ -398,9 +407,11 @@ const DARK_CHART: ChartPalette = {
       </mat-card-header>
       <mat-card-content>
         <ul class="recent">
-          @if (booting()) {
+          @if (loading().recent) {
             <li class="state-row">
-              <fd-page-state kind="loading" title="Loading recent activity" rows="80,70,88" />
+              <div class="loading-slot slot-recent">
+                <fd-page-state kind="loading" title="Loading recent activity" rows="80,70,88" />
+              </div>
             </li>
           } @else if (failed.recent) {
             <li class="state-row">
@@ -434,8 +445,9 @@ const DARK_CHART: ChartPalette = {
       </mat-card-content>
     </mat-card>
   `,
-  // ECharts is provided at component level so the chart bundle stays lazy.
-  providers: [provideEchartsCore({ echarts })],
+  // The chart runtime is a function returning an import(): ngx-echarts awaits
+  // it before calling init, so nothing from ECharts sits in this chunk.
+  providers: [provideEchartsCore({ echarts: loadCharts })],
   styles: [
     `
       :host {
@@ -450,6 +462,19 @@ const DARK_CHART: ChartPalette = {
         max-width: 60ch;
         font-size: 0.92rem;
         color: var(--fd-ink-soft);
+        line-height: 1.45;
+      }
+      /* The headline keeps its slot on every screen, so the answer panel
+         never jumps when the sentence arrives or wraps to two lines. */
+      .lede.lede-hidden {
+        visibility: hidden;
+      }
+      /* On a phone the sentence usually wraps to two lines; reserve both so
+         the answer panel starts at the same height either way. */
+      @media (max-width: 549px) {
+        .lede {
+          min-height: 2.9em;
+        }
       }
       .answer-error {
         display: flex;
@@ -500,6 +525,14 @@ const DARK_CHART: ChartPalette = {
         font-size: 0.8rem;
         color: var(--fd-on-pine-soft);
       }
+      .answer-sub-skeleton {
+        display: block;
+        width: 128px;
+        height: 15px;
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
+        animation: fd-hero-shimmer 1.4s ease-in-out infinite;
+      }
       .answer-accounts {
         margin-top: 12px;
         padding-top: 12px;
@@ -508,6 +541,27 @@ const DARK_CHART: ChartPalette = {
         color: var(--fd-on-pine-soft);
         font-variant-numeric: tabular-nums;
         line-height: 1.7;
+      }
+      /* Bars sit in the same line boxes as the real account lines, so the
+         skeleton is one line on a desktop and one bar per account on a
+         phone. */
+      .account-bar {
+        display: inline-block;
+        vertical-align: middle;
+        width: var(--bar, 72px);
+        height: 0.72em;
+        margin-right: 16px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
+      }
+      .account-bar:nth-child(2) {
+        --bar: 60px;
+      }
+      .account-bar:nth-child(3) {
+        --bar: 80px;
+      }
+      .account-bar:last-child {
+        margin-right: 0;
       }
       /* A wide screen reads the split as one compact sentence, the way the
          mock draws it. A phone switches to one account per line (rule in the
@@ -533,8 +587,11 @@ const DARK_CHART: ChartPalette = {
       .answer-skeleton {
         display: block;
         width: min(320px, 74%);
-        height: 3.1rem;
-        margin: 6px 0 8px;
+        /* One line of the real balance size, so the placeholder is the same
+           height as the number that replaces it at every width. */
+        font-size: clamp(2.2rem, 4vw, 3.2rem);
+        height: 1em;
+        margin: 0;
         border-radius: 8px;
         background: linear-gradient(
           90deg,
@@ -547,11 +604,22 @@ const DARK_CHART: ChartPalette = {
       }
       .stat-skeleton {
         display: inline-block;
-        width: 72px;
+        /* Sit inside the text line box instead of pushing it taller. */
+        vertical-align: text-bottom;
+        width: var(--stat, 108px);
         height: 1rem;
         border-radius: 5px;
         background: color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
         animation: fd-hero-shimmer 1.4s ease-in-out infinite;
+      }
+      /* Each bar is the width of the figure that replaces it (income, expense,
+         net), so a flow row wraps at the same width before and after data
+         lands. */
+      .flow-row:nth-child(1) .stat-skeleton {
+        --stat: 118px;
+      }
+      .flow-row:nth-child(2) .stat-skeleton {
+        --stat: 106px;
       }
       @keyframes fd-hero-shimmer {
         0% {
@@ -563,7 +631,8 @@ const DARK_CHART: ChartPalette = {
       }
       @media (prefers-reduced-motion: reduce) {
         .answer-skeleton,
-        .stat-skeleton {
+        .stat-skeleton,
+        .answer-sub-skeleton {
           animation: none;
         }
       }
@@ -706,11 +775,77 @@ const DARK_CHART: ChartPalette = {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 20px;
       }
+      /* Each card here carries its own loading or error state, so it stays in
+         its own cell. The global span-all rule is for pages that show one
+         state in place of the whole grid; left to apply, it lined the cards
+         up single file while loading and snapped them back into columns as
+         each answer landed. */
+      .grid > mat-card:has(fd-page-state):not(.wide) {
+        grid-column: auto;
+      }
       .wide {
         grid-column: span 2;
       }
       .chart {
         height: 250px;
+      }
+      /* Loading bodies keep the height of the content that replaces them, so
+         the band and the cards below it never move when data lands. Heights
+         are the measured loaded bodies at each breakpoint. */
+      .slot-attention {
+        min-height: 117px;
+      }
+      .slot-chart {
+        min-height: 250px;
+      }
+      .slot-insights {
+        min-height: 128px;
+      }
+      .slot-recent {
+        min-height: 279px;
+      }
+      @media (max-width: 780px) {
+        .slot-chart {
+          min-height: 210px;
+        }
+        .slot-insights {
+          min-height: 139px;
+        }
+        .slot-recent {
+          min-height: 299px;
+        }
+      }
+      @media (max-width: 499px) {
+        .slot-attention {
+          min-height: 132px;
+        }
+      }
+      /* The attention list grows taller as the card narrows and the budget
+         and subscription lines wrap; these are the measured loaded heights. */
+      @media (max-width: 357px) {
+        .slot-attention {
+          min-height: 147px;
+        }
+      }
+      @media (max-width: 332px) {
+        .slot-attention {
+          min-height: 164px;
+        }
+      }
+      @media (max-width: 326px) {
+        .slot-attention {
+          min-height: 181px;
+        }
+      }
+      @media (max-width: 316px) {
+        .slot-attention {
+          min-height: 196px;
+        }
+      }
+      @media (max-width: 305px) {
+        .slot-attention {
+          min-height: 211px;
+        }
       }
 
       /* Insights */
@@ -896,6 +1031,10 @@ const DARK_CHART: ChartPalette = {
         .chart {
           height: 210px;
         }
+        .account-bar {
+          width: 100%;
+          margin-right: 0;
+        }
         mat-card .mat-mdc-card-header {
           padding: 16px 16px 0;
         }
@@ -938,6 +1077,13 @@ const DARK_CHART: ChartPalette = {
           text-align: right;
           max-width: 46%;
           overflow-wrap: anywhere;
+        }
+      }
+      /* The forecast subtitle gains a second line once the projection lands
+         on the narrowest phones; keep both lines' room from the start. */
+      @media (max-width: 399px) {
+        mat-card.wide mat-card-subtitle {
+          min-height: 48px;
         }
       }
       /* The loading/error panel lives inside a list row; it must span the row. */
@@ -987,11 +1133,32 @@ export class Dashboard implements OnDestroy {
     budgets: false,
     subscriptions: false,
   };
+  /**
+   * One "still waiting" flag per request, the mirror of `failed`. Cards and the
+   * hero use these so each area stops skeletoning as soon as its own answer
+   * lands instead of waiting for the slowest of the nine calls.
+   */
+  readonly loading = signal({
+    summary: true,
+    accounts: true,
+    categories: true,
+    cashflow: true,
+    insights: true,
+    forecast: true,
+    recent: true,
+    budgets: true,
+    subscriptions: true,
+  });
 
   /** Nothing has answered yet: show skeletons, never Rp 0. */
   readonly booting = signal(true);
   /** Every request failed and there is nothing to show. */
   readonly broke = signal(false);
+
+  /** The headline keeps its slot even when its sentence is not ready yet. */
+  readonly ledeHidden = computed(() => this.booting() || this.broke() || this.failed.insights);
+  /** Three skeleton bars for the account list while accounts is pending. */
+  readonly placeholderRows = [0, 1, 2];
 
   readonly monthName = new Date().toLocaleDateString('en-GB', {
     month: 'long',
@@ -1262,6 +1429,17 @@ export class Dashboard implements OnDestroy {
 
     this.booting.set(true);
     this.broke.set(false);
+    this.loading.set({
+      summary: true,
+      accounts: true,
+      categories: true,
+      cashflow: true,
+      insights: true,
+      forecast: true,
+      recent: true,
+      budgets: true,
+      subscriptions: true,
+    });
     for (const key of Object.keys(this.failed) as (keyof Dashboard['failed'])[]) {
       this.failed[key] = false;
     }
@@ -1269,6 +1447,7 @@ export class Dashboard implements OnDestroy {
     let pending = 9;
     const done = (ok: boolean, key: keyof Dashboard['failed']) => {
       this.failed[key] = !ok;
+      this.loading.update((s) => ({ ...s, [key]: false }));
       pending -= 1;
       if (pending === 0) {
         this.booting.set(false);
