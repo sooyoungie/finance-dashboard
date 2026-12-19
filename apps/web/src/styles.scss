@@ -6,6 +6,79 @@
 // Sans for text. Flat bordered surfaces with hairline rules, no drop shadows.
 // ---------------------------------------------------------------------------
 
+// Self-hosted fonts, so the first paint never waits on a third-party origin.
+// Only the latin subset and the weights the UI uses are shipped. Files live in
+// public/fonts with a content hash in the name and are cached as immutable.
+// The fallback faces are Arial matched to each web font's width and line box,
+// so text that paints before the font swaps barely moves, and the text fonts
+// do not need a preload that would compete with the main script.
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/bricolage-grotesque-latin-c85c2f55.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Fallback';
+  src: local('Arial');
+  font-weight: 400 500;
+  size-adjust: 94.9%;
+  ascent-override: 98%;
+  descent-override: 28.45%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Fallback';
+  src: local('Arial Bold');
+  font-weight: 600 800;
+  size-adjust: 100.7%;
+  ascent-override: 92.35%;
+  descent-override: 26.81%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/instrument-sans-latin-2ee17598.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Sans Fallback';
+  src: local('Arial');
+  font-weight: 400 500;
+  size-adjust: 102%;
+  ascent-override: 95.1%;
+  descent-override: 24.51%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Instrument Sans Fallback';
+  src: local('Arial Bold');
+  font-weight: 600 700;
+  size-adjust: 108.1%;
+  ascent-override: 89.73%;
+  descent-override: 23.13%;
+  line-gap-override: 0%;
+}
+
+// Material Symbols Rounded, subset to the icons the templates name (38
+// glyphs, 24 KB instead of the full 1.9 MB variable font). Display is
+// blocked so an icon never flashes its ligature name as a word.
+@font-face {
+  font-family: 'Material Symbols Rounded';
+  font-style: normal;
+  font-weight: 300 500;
+  font-display: block;
+  src: url('/fonts/material-symbols-rounded-db71a958.woff2') format('woff2');
+}
+
 html {
   color-scheme: light;
 
@@ -26,8 +99,12 @@ html.dark {
 }
 
 :root {
-  --fd-font-display: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif;
-  --fd-font-body: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fd-font-display:
+    'Bricolage Grotesque', 'Bricolage Grotesque Fallback', 'Instrument Sans', system-ui,
+    sans-serif;
+  --fd-font-body:
+    'Instrument Sans', 'Instrument Sans Fallback', system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
 
   // Type roles: display, headline and title in Bricolage; body and labels in Instrument Sans.
   @each $role in display-large, display-medium, display-small, headline-large,
@@ -198,7 +275,10 @@ a {
   color: #241a05;
 }
 
-// Material Symbols Rounded replaces the old Material Icons face.
+// Material Symbols Rounded replaces the old Material Icons face. Angular adds
+// the `material-symbols-rounded` class when it finds that family loaded; the
+// older `material-icons` class stays for any template that asks for it.
+.material-symbols-rounded,
 .material-icons {
   font-family: 'Material Symbols Rounded';
   font-weight: normal;
@@ -216,7 +296,7 @@ a {
     'wght' 400,
     'GRAD' 0,
     'opsz' 24;
-  -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
 }
 

@@ -6,20 +6,124 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#17382a" />
+    <meta
+      name="description"
+      content="Fincodi is a calm personal finance ledger. Track accounts, budgets, transactions, bills and goals in rupiah in one place."
+    />
     <link rel="icon" type="image/svg+xml" href="brand/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0,0"
-      rel="stylesheet"
-    />
+    <!-- The sign-in lockup is the largest element on /login, and the app only
+         asks for it once the login chunk renders. Naming it here lets the
+         browser fetch it alongside the scripts instead of after them. The
+         text fonts are deliberately not preloaded: on a slow connection they
+         would compete with the main script, and the matched fallback faces
+         mean the first paint does not need them. -->
+    <link rel="preload" href="/brand/logo-reverse.svg" as="image" fetchpriority="high" />
+    <link rel="preconnect" href="https://finance-dashboard-api-zeta.vercel.app" crossorigin />
+    <script>
+      // Apply the saved theme before the first paint so neither the static
+      // frame nor the app flashes the wrong palette. ThemeService owns the
+      // same key once Angular boots.
+      (function () {
+        try {
+          var saved = localStorage.getItem('fd-theme');
+          var dark =
+            saved === 'dark' ||
+            (saved !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html {
+        background: #f2efe7;
+      }
+      html.dark {
+        background: #0f130e;
+      }
+      body {
+        margin: 0;
+      }
+      #fd-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 899;
+        display: grid;
+        place-items: center;
+        background: #f2efe7;
+      }
+      html.dark #fd-boot {
+        background: #0f130e;
+      }
+      #fd-boot .fd-boot-card {
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        color: #1d241d;
+        font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+      }
+      html.dark #fd-boot .fd-boot-card {
+        color: #e9e6d8;
+      }
+      #fd-boot .fd-boot-mark {
+        display: block;
+        width: 44px;
+        height: 44px;
+      }
+      #fd-boot strong {
+        font-size: 1.15rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+    </style>
   </head>
   <body>
+    <!-- First frame, painted from the HTML itself while the app boots. The
+         script at the end of body removes it as soon as Angular renders a
+         route or its own session-restore screen; if the script never loads,
+         it stays as a branded frame instead of a blank page. -->
+    <div id="fd-boot" aria-hidden="true">
+      <div class="fd-boot-card">
+        <svg class="fd-boot-mark" width="44" height="44" viewBox="0 0 120 120" focusable="false">
+          <rect width="120" height="120" rx="28" fill="#17382a" />
+          <g transform="translate(27.33,92) scale(0.08752364550100229)">
+            <path
+              d="M103 0V-342.4H20V-436.9L161.2 -428.6V-442.9Q121.3 -450.8 97.5 -469.4Q73.6 -488.1 63.2 -513.5Q52.9 -538.8 52.9 -566.3Q52.9 -609 74 -640.9Q95.2 -672.8 133.9 -690.6Q172.6 -708.4 224.4 -708.4Q267 -708.4 302 -696.8Q336.9 -685.2 361 -665L349.9 -548.6Q325.4 -568.6 297.8 -579.4Q270.1 -590.2 243.4 -590.2Q211 -590.2 191 -572.4Q171 -554.5 171 -519.4Q171 -495.8 180.8 -479.4Q190.6 -463 207.4 -453.9Q224.1 -444.7 244.5 -442.6H355.6L355.4 -342.4H227.1V0Z"
+              fill="#f4f0e3"
+            />
+          </g>
+          <circle cx="81.92" cy="83.00" r="9" fill="#d9a441" />
+        </svg>
+        <strong>Fincodi</strong>
+      </div>
+    </div>
     <app-root></app-root>
+    <script>
+      (function () {
+        var frame = document.getElementById('fd-boot');
+        var root = document.querySelector('app-root');
+        if (!frame || !root) return;
+        var observer;
+        function check() {
+          for (var el = root.firstElementChild; el; el = el.nextElementSibling) {
+            var tag = el.tagName;
+            // The app root always holds the skip link and the router outlet;
+            // any other element is a rendered route or the restore screen.
+            if (tag !== 'A' && tag !== 'ROUTER-OUTLET') {
+              frame.remove();
+              if (observer) observer.disconnect();
+              return;
+            }
+          }
+        }
+        if (window.MutationObserver) {
+          observer = new MutationObserver(check);
+          observer.observe(root, { childList: true });
+        }
+        check();
+      })();
+    </script>
   </body>
 </html>
