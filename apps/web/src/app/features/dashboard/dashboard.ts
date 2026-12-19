@@ -191,15 +191,11 @@ const DARK_CHART: ChartPalette = {
         <mat-card-header>
           <mat-card-title>Needs a look</mat-card-title>
           <mat-card-subtitle>
-            {{
-              needsLook() === 0
-                ? 'Nothing needs you right now'
-                : needsLook() + (needsLook() === 1 ? ' thing' : ' things')
-            }}
+            {{ attentionSubtitle() }}
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (loading().budgets || loading().subscriptions || loading().accounts) {
+          @if (attentionPending()) {
             <div class="loading-slot slot-attention">
               <fd-page-state kind="loading" title="Checking what needs you" rows="84,72,88" />
             </div>
@@ -1160,6 +1156,11 @@ export class Dashboard implements OnDestroy {
   /** Three skeleton bars for the account list while accounts is pending. */
   readonly placeholderRows = [0, 1, 2];
 
+  /** The "Needs a look" card is only as complete as its three sources. */
+  readonly attentionPending = computed(
+    () => this.loading().budgets || this.loading().subscriptions || this.loading().accounts,
+  );
+
   readonly monthName = new Date().toLocaleDateString('en-GB', {
     month: 'long',
     year: 'numeric',
@@ -1204,6 +1205,24 @@ export class Dashboard implements OnDestroy {
   readonly needsLook = computed(
     () => this.watchedBudgets().length + this.upcomingBills().length + this.overdrawn().length,
   );
+
+  /**
+   * The count under "Needs a look". While the card is still checking it must
+   * not claim there is nothing to do, and if a source failed it can only
+   * give a lower bound.
+   */
+  readonly attentionSubtitle = computed(() => {
+    if (this.attentionPending()) {
+      return 'Checking what needs you';
+    }
+    const n = this.needsLook();
+    const partial =
+      this.failed.budgets || this.failed.subscriptions || this.failed.accounts;
+    if (partial) {
+      return n === 0 ? 'Could not check everything' : `At least ${n} thing${n === 1 ? '' : 's'}`;
+    }
+    return n === 0 ? 'Nothing needs you right now' : `${n} thing${n === 1 ? '' : 's'}`;
+  });
 
   readonly monthStats = computed(() => {
     const s = this.summary();
