@@ -38,7 +38,7 @@ import { AuthService } from '../../../core/auth/auth.service';
         </div>
       </aside>
 
-      <section class="auth-panel">
+      <section class="auth-panel" id="main" tabindex="-1">
         <div class="auth-form">
           <h1 class="auth-title">Welcome back</h1>
           <p class="auth-sub">Sign in to pick up your ledger.</p>
