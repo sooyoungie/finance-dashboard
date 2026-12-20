@@ -18,6 +18,10 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
  * - Plain quantity fields ([plain], e.g. investment units): no grouping
  *   and a period decimal ("1500.25"), because units are a count, not
  *   money, and a comma there reads as a thousands separator.
+ * - Comma-grouped fields ([commaGroup], e.g. the currency converter): the
+ *   user's comma is a thousands separator, US style ("78,929,030"), and a
+ *   period is a decimal marker ("30,000.5" stays "30,000.5"). Some people
+ *   write money the other way round; the field follows them.
  */
 @Directive({
   selector: 'input[fdMoney]',
@@ -36,6 +40,8 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
   readonly idr = input(true);
   /** Quantity field: no grouping, a period decimal, not money styling. */
   readonly plain = input(false);
+  /** US-style money field: commas group thousands, a period is decimal. */
+  readonly commaGroup = input(false);
 
   private onChange: (value: number | null) => void = () => {};
   private onTouched: () => void = () => {};
@@ -65,6 +71,21 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
       const whole = (firstDot === -1 ? cleaned : cleaned.slice(0, firstDot)).replace(/^0+(?=\d)/, '');
       const fraction = firstDot === -1 ? '' : cleaned.slice(firstDot + 1).replace(/[^0-9]/g, '');
       const shown = `${whole || '0'}${fraction ? '.' + fraction : ''}`;
+      this.el.nativeElement.value = negative ? `-${shown}` : shown;
+      const value = Number(`${whole || '0'}.${fraction || '0'}`);
+      this.onChange(negative ? -value : value === 0 && !fraction && !whole ? null : value);
+      return;
+    }
+    if (this.commaGroup()) {
+      // US-style money: commas group the whole part, a period is the decimal
+      // marker, so "78929030" reads "78,929,030" and "30000.5" stays itself.
+      const negative = raw.trim().startsWith('-');
+      const cleaned = raw.replace(/[^0-9.,]/g, '');
+      const lastDot = cleaned.lastIndexOf('.');
+      const wholeRaw = lastDot === -1 ? cleaned.replace(/,/g, '') : cleaned.slice(0, lastDot).replace(/,/g, '');
+      const fraction = lastDot === -1 ? '' : cleaned.slice(lastDot + 1).replace(/[^0-9]/g, '');
+      const whole = wholeRaw.replace(/^0+(?=\d)/, '');
+      const shown = `${groupCommas(whole || '0')}${fraction ? '.' + fraction : ''}`;
       this.el.nativeElement.value = negative ? `-${shown}` : shown;
       const value = Number(`${whole || '0'}.${fraction || '0'}`);
       this.onChange(negative ? -value : value === 0 && !fraction && !whole ? null : value);
@@ -104,11 +125,11 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
   @HostListener('blur')
   handleBlur(): void {
     // Redraw the parsed value, keeping every typed digit: this is a currency
-    // amount with a comma decimal, not a fixed-precision rate, so
-    // "7,693242343" must not become "7,69" when the field loses focus.
+    // amount, not a fixed-precision rate, so "7,693242343" must not become
+    // "7,69" when the field loses focus.
     const raw = this.el.nativeElement.value;
-    const parsed = raw.trim() === '' ? null : Number(raw.replace(/\./g, '').replace(',', '.'));
-    if (parsed !== null && !Number.isNaN(parsed)) {
+    const parsed = this.parse(raw);
+    if (parsed !== null) {
       this.writeView(parsed);
     }
     this.onTouched();
@@ -138,6 +159,21 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
     return decimals === null ? (this.idr() ? 0 : 2) : decimals;
   }
 
+  /** Reads the on-screen value back as a number, or null when it is empty. */
+  private parse(raw: string): number | null {
+    const text = raw.trim();
+    if (text === '') {
+      return null;
+    }
+    if (this.commaGroup()) {
+      // Commas are grouping here, the period is the decimal marker.
+      const value = Number(text.replace(/,/g, ''));
+      return Number.isNaN(value) ? null : value;
+    }
+    const value = Number(text.replace(/\./g, '').replace(',', '.'));
+    return Number.isNaN(value) ? null : value;
+  }
+
   /** Draws the stored number back with grouping after a reset or edit. */
   private writeView(value: number | null): void {
     if (value === null) {
@@ -148,6 +184,15 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
       // Keep the stored precision: a units value of 1500.25 shows as typed.
       const shown = String(value);
       this.el.nativeElement.value = shown;
+      return;
+    }
+    if (this.commaGroup()) {
+      // US-style money: commas group, the period stays the decimal marker.
+      const negative = value < 0;
+      const text = String(Math.abs(value));
+      const [whole, fraction = ''] = text.split('.');
+      const shown = `${groupCommas(whole)}${fraction ? '.' + fraction : ''}`;
+      this.el.nativeElement.value = negative ? `-${shown}` : shown;
       return;
     }
     if (this.fractionLength() > 0) {
@@ -167,4 +212,9 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
 /** Indonesian grouping: 1234567 -> "1.234.567". */
 export function groupDigits(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/** US grouping: 78929030 -> "78,929,030". */
+export function groupCommas(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

@@ -153,7 +153,7 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
                 matInput
                 name="amount"
                 fdMoney
-                [decimals]="2"
+                [commaGroup]="true"
                 min="0"
                 step="any"
                 [(ngModel)]="convertForm.amount"

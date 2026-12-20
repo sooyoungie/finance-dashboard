@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TestBed } from '@angular/core/testing';
-import { MoneyInput, groupDigits } from './money-input';
+import { MoneyInput, groupDigits, groupCommas } from './money-input';
 
 describe('groupDigits', () => {
   it('groups with periods in Indonesian style', () => {
@@ -13,11 +13,21 @@ describe('groupDigits', () => {
   });
 });
 
+describe('groupCommas', () => {
+  it('groups with commas in US style', () => {
+    expect(groupCommas('0')).toBe('0');
+    expect(groupCommas('100')).toBe('100');
+    expect(groupCommas('1000')).toBe('1,000');
+    expect(groupCommas('78929030')).toBe('78,929,030');
+  });
+});
+
 @Component({
   template: `
     <input fdMoney name="amount" [(ngModel)]="amount" />
     <input fdMoney [decimals]="2" name="rate" [(ngModel)]="rate" />
     <input fdMoney [plain]="true" name="units" [(ngModel)]="units" />
+    <input fdMoney [commaGroup]="true" name="convert" [(ngModel)]="convert" />
   `,
   imports: [FormsModule, MoneyInput],
 })
@@ -25,6 +35,7 @@ class Host {
   amount: number | null = null;
   rate: number | null = null;
   units: number | null = null;
+  convert: number | null = null;
 }
 
 function setup() {
@@ -36,6 +47,7 @@ function setup() {
     amountEl: el.querySelector('input[name="amount"]') as HTMLInputElement,
     rateEl: el.querySelector('input[name="rate"]') as HTMLInputElement,
     unitsEl: el.querySelector('input[name="units"]') as HTMLInputElement,
+    convertEl: el.querySelector('input[name="convert"]') as HTMLInputElement,
   };
 }
 
@@ -204,6 +216,56 @@ describe('MoneyInput', () => {
     fixture.detectChanges();
     const unitsEl = fixture.nativeElement.querySelector('input[name="units"]') as HTMLInputElement;
     expect(unitsEl.value).toBe('1500.25');
+  });
+
+  it('groups a converter amount with commas while typing', () => {
+    const { fixture, convertEl } = setup();
+    type(convertEl, '78929030', fixture);
+    expect(convertEl.value).toBe('78,929,030');
+    expect(fixture.componentInstance.convert).toBe(78929030);
+  });
+
+  it('keeps a converter amount grouped on blur', () => {
+    const { fixture, convertEl } = setup();
+    type(convertEl, '78929030', fixture);
+    convertEl.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(convertEl.value).toBe('78,929,030');
+    expect(fixture.componentInstance.convert).toBe(78929030);
+  });
+
+  it('reads a typed comma as a thousands separator, not a decimal', () => {
+    const { fixture, convertEl } = setup();
+    type(convertEl, '7,8929030', fixture);
+    expect(convertEl.value).toBe('78,929,030');
+    expect(fixture.componentInstance.convert).toBe(78929030);
+  });
+
+  it('keeps a period decimal on a converter amount', () => {
+    const { fixture, convertEl } = setup();
+    type(convertEl, '30000.5', fixture);
+    expect(convertEl.value).toBe('30,000.5');
+    expect(fixture.componentInstance.convert).toBe(30000.5);
+  });
+
+  it('shows a whole converter amount without a trailing period', () => {
+    const { fixture, convertEl } = setup();
+    type(convertEl, '30000', fixture);
+    expect(convertEl.value).toBe('30,000');
+    expect(fixture.componentInstance.convert).toBe(30000);
+    convertEl.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(convertEl.value).toBe('30,000');
+    expect(fixture.componentInstance.convert).toBe(30000);
+  });
+
+  it('writes back a converter value grouped with commas', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.convert = 78929030;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const convertEl = fixture.nativeElement.querySelector('input[name="convert"]') as HTMLInputElement;
+    expect(convertEl.value).toBe('78,929,030');
   });
 
   it('offers a numeric pad and no number spinner', () => {
