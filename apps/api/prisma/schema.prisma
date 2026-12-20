@@ -79,6 +79,8 @@ model User {
   exchangeRates           ExchangeRate[]
   subscriptions           Subscription[]
   attachments             Attachment[]
+  onboardingState         Json?         @map("onboarding_state")
+  onboardingUpdatedAt     DateTime?     @map("onboarding_updated_at")
 
   @@map("users")
 }

@@ -17,6 +17,7 @@ import { InvestmentsModule } from './investments/investments.module.js';
 import { GoalsModule } from './goals/goals.module.js';
 import { CurrenciesModule } from './currencies/currencies.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
+import { OnboardingModule } from './onboarding/onboarding.module.js';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     CurrenciesModule,
     SubscriptionsModule,
     AttachmentsModule,
+    OnboardingModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
