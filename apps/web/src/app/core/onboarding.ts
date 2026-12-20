@@ -3,8 +3,10 @@ import { Injectable, signal } from '@angular/core';
 export type OnboardingGoal = 'spend' | 'save' | 'bills';
 
 interface OnboardingState {
-  /** The welcome screen or the checklist's Hide button was used. */
+  /** The checklist's Hide button was used, or every step is done. */
   dismissed: boolean;
+  /** The welcome screen was completed or skipped. */
+  welcomeSeen: boolean;
   /** Which welcome goal was picked, if any. */
   goal: OnboardingGoal | null;
   /** Screen keys whose first-time hint was acknowledged. */
@@ -15,7 +17,12 @@ export type { OnboardingState };
 
 const STORAGE_KEY = 'fd.onboarding';
 
-const EMPTY: OnboardingState = { dismissed: false, goal: null, hintsSeen: [] };
+const EMPTY: OnboardingState = {
+  dismissed: false,
+  welcomeSeen: false,
+  goal: null,
+  hintsSeen: [],
+};
 
 function read(): OnboardingState {
   try {
@@ -26,6 +33,9 @@ function read(): OnboardingState {
     const parsed = JSON.parse(raw) as Partial<OnboardingState>;
     return {
       dismissed: parsed.dismissed === true,
+      // Accounts created before this field existed: the old shape only had a
+      // dismissal, and anyone who saw the welcome already had it set.
+      welcomeSeen: parsed.welcomeSeen === true || parsed.dismissed === true,
       goal:
         parsed.goal === 'spend' || parsed.goal === 'save' || parsed.goal === 'bills'
           ? parsed.goal
@@ -61,17 +71,28 @@ export class Onboarding {
     this.write(state);
   }
 
+  /** Replaces the local state with an empty one, as a new account needs. */
+  reset(): void {
+    this.write({ ...EMPTY });
+  }
+
   dismiss(): void {
     this.write({ ...this.state(), dismissed: true });
   }
 
   /**
    * End of the welcome screen: the goal is stored and the welcome is marked
-   * seen. This is the same dismissal bit the checklist uses, so the card
-   * never shows again after the user has already been through setup here.
+   * seen. This is not the checklist's dismissal: finishing the welcome is the
+   * start of setup, so the Overview card still shows until it is done or
+   * hidden.
    */
   completeWelcome(goal: OnboardingGoal): void {
-    this.write({ ...this.state(), dismissed: true, goal });
+    this.write({ ...this.state(), welcomeSeen: true, goal });
+  }
+
+  /** The welcome screen was seen; registration skips it afterwards. */
+  hasSeenWelcome(): boolean {
+    return this.state().welcomeSeen;
   }
 
   setGoal(goal: OnboardingGoal): void {

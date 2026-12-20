@@ -116,7 +116,10 @@ export class Register {
       // screen is the first stop when this browser has not seen it; once the
       // flag is set, registration goes straight to account setup as before.
       next: () => {
-        if (this.onboarding.state().dismissed) {
+        // The stored state belongs to the last account on this browser, not
+        // to the new one, so it must not decide where this account lands.
+        this.onboarding.reset();
+        if (this.onboarding.hasSeenWelcome()) {
           void this.router.navigate(['/accounts'], { queryParams: { add: 1 } });
         } else {
           void this.router.navigate(['/welcome']);

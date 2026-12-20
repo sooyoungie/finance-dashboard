@@ -26,6 +26,8 @@ export class OnboardingSync {
 
   /** The user id the loaded server state belongs to; guards double loads. */
   private loadedFor: string | null = null;
+  /** The local reset for an empty server row is only done once per user. */
+  private resetFor: string | null = null;
   /** Set while a pull or a push is in flight, so they cannot interleave. */
   private pulling = false;
   private pushing = false;
@@ -62,9 +64,24 @@ export class OnboardingSync {
       if (this.auth.user()?.id !== userId) {
         return;
       }
+      // A brand-new account has an empty server row. The merge below would
+      // keep whatever this browser holds, which is the previous account's
+      // state, so drop it once before the first merge instead of adopting it.
+      if (
+        !remote.dismissed &&
+        remote.goal === null &&
+        remote.hintsSeen.length === 0 &&
+        this.resetFor !== userId
+      ) {
+        this.onboarding.reset();
+        this.resetFor = userId;
+      }
       const local = this.onboarding.state();
       const merged: OnboardingState = {
         dismissed: remote.dismissed || local.dismissed,
+        // Welcome-seen is a latched local fact about this browser: the server
+        // row of the API version without the field simply has no opinion.
+        welcomeSeen: remote.welcomeSeen || local.welcomeSeen,
         goal: remote.goal ?? local.goal,
         hintsSeen: Array.from(new Set([...remote.hintsSeen, ...local.hintsSeen])),
       };

@@ -33,21 +33,23 @@ describe('Welcome', () => {
     expect(rows[1].getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('selects a goal on click and stores it with the dismissal on Start', () => {
+  it('selects a goal on click and stores it with the welcome flag on Start', () => {
     const { el, urls } = make();
     (el.querySelectorAll('.goal')[2] as HTMLButtonElement).click();
     (el.querySelector('.start') as HTMLButtonElement).click();
     const stored = JSON.parse(localStorage.getItem('fd.onboarding') ?? '{}');
-    expect(stored.dismissed).toBe(true);
+    expect(stored.welcomeSeen).toBe(true);
+    expect(stored.dismissed).toBe(false);
     expect(stored.goal).toBe('bills');
     expect(urls).toEqual(['/accounts']);
   });
 
-  it('Skip stores the dismissal with the preselected goal, so the screen shows once', () => {
+  it('Skip stores the welcome flag with the preselected goal, so the screen shows once', () => {
     const { el, urls } = make();
     (el.querySelector('.skip') as HTMLButtonElement).click();
     const stored = JSON.parse(localStorage.getItem('fd.onboarding') ?? '{}');
-    expect(stored.dismissed).toBe(true);
+    expect(stored.welcomeSeen).toBe(true);
+    expect(stored.dismissed).toBe(false);
     expect(stored.goal).toBe('spend');
     expect(urls).toEqual(['/accounts']);
   });
