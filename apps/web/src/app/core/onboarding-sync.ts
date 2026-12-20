@@ -88,6 +88,9 @@ export class OnboardingSync {
       this.onboarding.replace(merged);
       this.pulling = false;
       // Store the merge only when it differs: an unchanged user gets no PUT.
+      // welcomeSeen is deliberately not compared: it is a local-only flag and
+      // pushing it would put an opinion into a row the reset guard treats as
+      // still empty.
       if (
         merged.dismissed !== remote.dismissed ||
         merged.goal !== remote.goal ||
@@ -125,6 +128,9 @@ export class OnboardingSync {
         this.pushing = false;
         await this.push(this.onboarding.state());
       }
+      // The reset and the welcome-seen flag never reach the API: they are
+      // local-only, so the empty check above stays reliable for the next
+      // sign-in and the server row is only ever written by a real merge.
     } catch {
       // The local state stands; the next sign-in or write retries.
     } finally {
