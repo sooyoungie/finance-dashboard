@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UpdateOnboardingDto } from './dto/update-onboarding.dto.js';
 
@@ -55,7 +56,7 @@ export class OnboardingService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        onboardingState: next,
+        onboardingState: next as unknown as Prisma.InputJsonObject,
         onboardingUpdatedAt: new Date(),
       },
     });
