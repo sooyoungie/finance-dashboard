@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
+import { OnboardingSync } from './core/onboarding-sync';
 
 @Component({
   selector: 'app-root',
@@ -123,6 +124,9 @@ import { AuthService } from './core/auth/auth.service';
 })
 export class App {
   readonly auth = inject(AuthService);
+  // Instantiated here so the sync lives as long as the app itself: it pulls
+  // on session restore and pushes every onboarding change, with no UI.
+  private readonly onboardingSync = inject(OnboardingSync);
 
   /**
    * The app is served from `/`, and `<base href="/">` makes a bare `#main`

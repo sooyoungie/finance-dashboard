@@ -11,6 +11,8 @@ interface OnboardingState {
   hintsSeen: string[];
 }
 
+export type { OnboardingState };
+
 const STORAGE_KEY = 'fd.onboarding';
 
 const EMPTY: OnboardingState = { dismissed: false, goal: null, hintsSeen: [] };
@@ -48,6 +50,16 @@ function read(): OnboardingState {
 @Injectable({ providedIn: 'root' })
 export class Onboarding {
   readonly state = signal<OnboardingState>(read());
+
+  /**
+   * Replaces the whole state with a trusted value: the sync service calls it
+   * with a merge of the server copy and this device's copy. Direct callers
+   * (welcome, hints, the checklist) keep using the write methods, which also
+   * persist locally and are pushed to the server by the sync service.
+   */
+  replace(state: OnboardingState): void {
+    this.write(state);
+  }
 
   dismiss(): void {
     this.write({ ...this.state(), dismissed: true });
