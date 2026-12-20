@@ -16,6 +16,8 @@ import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 
 @Component({
   selector: 'app-goals',
@@ -32,9 +34,15 @@ import { PageActions } from '../../core/page-actions';
     CurrencyMinorPipe,
     MoneyInput,
     PageState,
+    FirstHint,
   ],
   template: `
     <div class="page">
+      @if (!onboarding.hasHint('goals')) {
+        <fd-first-hint (ack)="onboarding.markHint('goals')">
+          A goal is a saving target with a date. The app works out what to put aside each month.
+        </fd-first-hint>
+      }
       @if (formOpen()) {
       <mat-card>
         <mat-card-header>
@@ -276,6 +284,7 @@ export class Goals implements OnDestroy {
   private readonly accountsApi = inject(AccountsApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  readonly onboarding = inject(Onboarding);
 
   readonly goals = signal<Goal[]>([]);
   readonly accounts = signal<Account[]>([]);

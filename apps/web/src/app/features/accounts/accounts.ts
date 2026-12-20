@@ -14,6 +14,8 @@ import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 import {
   ACCOUNT_BRANDS,
   AccountBrand,
@@ -34,9 +36,15 @@ import {
     CurrencyMinorPipe,
     MoneyInput,
     PageState,
+    FirstHint,
   ],
   template: `
     <div class="page">
+      @if (!onboarding.hasHint('accounts')) {
+        <fd-first-hint (ack)="onboarding.markHint('accounts')">
+          An account is a wallet, bank, or card. Add the ones you actually use.
+        </fd-first-hint>
+      }
       @if (formOpen()) {
       <mat-card>
         <mat-card-header>
@@ -375,6 +383,7 @@ export class Accounts implements OnDestroy {
   private readonly api = inject(AccountsApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  readonly onboarding = inject(Onboarding);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 

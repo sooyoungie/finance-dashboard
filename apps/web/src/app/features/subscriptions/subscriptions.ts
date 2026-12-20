@@ -19,6 +19,8 @@ import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 import {
   brandInitials,
   FEATURED_BRANDS,
@@ -50,9 +52,15 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
     CurrencyMinorPipe,
     MoneyInput,
     PageState,
+    FirstHint,
   ],
   template: `
     <div class="page subs-page">
+      @if (!onboarding.hasHint('subscriptions')) {
+        <fd-first-hint (ack)="onboarding.markHint('subscriptions')">
+          A subscription is a recurring charge you can cancel. This page watches renewals.
+        </fd-first-hint>
+      }
       <section class="summary">
         <div class="summary-main">
           <p class="eyebrow">Recurring spend</p>
@@ -586,6 +594,7 @@ export class Subscriptions implements OnDestroy {
   private readonly categoriesApi = inject(CategoriesApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  readonly onboarding = inject(Onboarding);
 
   readonly featured = FEATURED_BRANDS;
   readonly subscriptions = signal<Subscription[]>([]);

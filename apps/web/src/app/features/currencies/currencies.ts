@@ -9,6 +9,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ConvertResult, CurrencyRate } from '../../core/api/api.models';
 import { CurrenciesApi } from '../../core/api/currencies.api';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
 import { MoneyInput } from '../../shared/money-input'
 import { friendlyError } from '../../shared/http-error';
@@ -45,9 +47,15 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
     MatSelectModule,
     CurrencyMinorPipe,
     MoneyInput,
+    FirstHint,
   ],
   template: `
     <div class="page fx-page">
+      @if (!onboarding.hasHint('currencies')) {
+        <fd-first-hint (ack)="onboarding.markHint('currencies')">
+          Reference rates to read the rupiah against other currencies.
+        </fd-first-hint>
+      }
       <section class="fx-hero">
         <div class="hero-copy">
           <p class="eyebrow">FX · IDR base</p>
@@ -605,6 +613,7 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
 })
 export class Currencies {
   private readonly currenciesApi = inject(CurrenciesApi);
+  readonly onboarding = inject(Onboarding);
 
   readonly rates = signal<CurrencyRate[]>([]);
   readonly result = signal<ConvertResult | null>(null);

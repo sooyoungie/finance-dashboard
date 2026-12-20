@@ -7,12 +7,14 @@ import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { EChartsCoreOption } from 'echarts/core';
 import { AccountsApi } from '../../core/api/accounts.api';
 import { BudgetsApi } from '../../core/api/budgets.api';
+import { GoalsApi } from '../../core/api/goals.api';
 import {
   Account,
   Budget,
   CashflowPoint,
   CategoryTotal,
   Forecast,
+  Goal,
   Insights,
   Subscription,
   Summary,
@@ -20,11 +22,14 @@ import {
 } from '../../core/api/api.models';
 import { SubscriptionsApi } from '../../core/api/subscriptions.api';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
 import { ReportsApi } from '../../core/api/reports.api';
 import { TransactionsApi } from '../../core/api/transactions.api';
 import { ThemeService } from '../../core/theme/theme.service';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
 import { PageState } from '../../shared/page-state';
+import { SetupChecklist } from '../../shared/setup-checklist';
+import { FirstHint } from '../../shared/first-hint';
 
 /**
  * ECharts is a large module (bar, line, pie plus canvas renderer). Keeping the
@@ -79,11 +84,30 @@ const DARK_CHART: ChartPalette = {
     NgxEchartsDirective,
     CurrencyMinorPipe,
     PageState,
+    SetupChecklist,
+    FirstHint,
   ],
   template: `
+    @if (!onboarding.hasHint('overview')) {
+      <fd-first-hint (ack)="onboarding.markHint('overview')">
+        This is your money at a glance. The checklist below walks you through
+        the first three steps.
+      </fd-first-hint>
+    }
     <p class="lede" [class.lede-hidden]="ledeHidden()">
       {{ headline() }}
     </p>
+
+    @if (!onboarding.state().dismissed && !broke()) {
+      <fd-setup-checklist
+        [accounts]="accounts()"
+        [transactions]="recent()"
+        [budgets]="budgets()"
+        [goals]="goals()"
+        [pending]="loading().accounts || loading().recent || loading().budgets || loading().goals"
+        (dismiss)="onboarding.dismiss()"
+      />
+    }
 
     @if (broke()) {
       <fd-page-state
@@ -456,6 +480,13 @@ const DARK_CHART: ChartPalette = {
         gap: 24px;
       }
 
+      /* The checklist card is optional content above the first row. Reserving
+         its height keeps the answer panel from jumping when the card appears
+         or is hidden; 168px matches its measured desktop height. */
+      fd-setup-checklist {
+        min-height: 168px;
+      }
+
       /* Answer panel: one pine surface that answers "how much is mine" */
       .lede {
         margin: 0;
@@ -469,9 +500,10 @@ const DARK_CHART: ChartPalette = {
       .lede.lede-hidden {
         visibility: hidden;
       }
-      /* On a phone the sentence usually wraps to two lines; reserve both so
-         the answer panel starts at the same height either way. */
-      @media (max-width: 549px) {
+      /* Below 600px the sentence usually wraps to two lines; reserve both so
+         the answer panel starts at the same height either way. The 550-599px
+         band used to be uncovered and was the last measurable shift. */
+      @media (max-width: 599px) {
         .lede {
           min-height: 2.9em;
         }
@@ -1106,10 +1138,12 @@ export class Dashboard implements OnDestroy {
   private readonly accountsApi = inject(AccountsApi);
   private readonly txApi = inject(TransactionsApi);
   private readonly budgetsApi = inject(BudgetsApi);
+  private readonly goalsApi = inject(GoalsApi);
   private readonly subscriptionsApi = inject(SubscriptionsApi);
   private readonly theme = inject(ThemeService);
   private readonly actions = inject(PageActions);
   private readonly router = inject(Router);
+  readonly onboarding = inject(Onboarding);
 
   readonly summary = signal<Summary | null>(null);
   readonly accounts = signal<Account[]>([]);
@@ -1119,6 +1153,7 @@ export class Dashboard implements OnDestroy {
   readonly forecast = signal<Forecast | null>(null);
   readonly recent = signal<Transaction[]>([]);
   readonly budgets = signal<Budget[]>([]);
+  readonly goals = signal<Goal[]>([]);
   readonly subscriptions = signal<Subscription[]>([]);
   /**
    * One flag per request, not one for the whole page. A single dead endpoint
@@ -1134,6 +1169,7 @@ export class Dashboard implements OnDestroy {
     forecast: false,
     recent: false,
     budgets: false,
+    goals: false,
     subscriptions: false,
   };
   /**
@@ -1150,6 +1186,7 @@ export class Dashboard implements OnDestroy {
     forecast: true,
     recent: true,
     budgets: true,
+    goals: true,
     subscriptions: true,
   });
 
@@ -1464,13 +1501,14 @@ export class Dashboard implements OnDestroy {
       forecast: true,
       recent: true,
       budgets: true,
+      goals: true,
       subscriptions: true,
     });
     for (const key of Object.keys(this.failed) as (keyof Dashboard['failed'])[]) {
       this.failed[key] = false;
     }
 
-    let pending = 9;
+    let pending = 10;
     const done = (ok: boolean, key: keyof Dashboard['failed']) => {
       this.failed[key] = !ok;
       this.loading.update((s) => ({ ...s, [key]: false }));
@@ -1539,6 +1577,13 @@ export class Dashboard implements OnDestroy {
         done(true, 'budgets');
       },
       error: () => done(false, 'budgets'),
+    });
+    this.goalsApi.list().subscribe({
+      next: (g) => {
+        this.goals.set(g);
+        done(true, 'goals');
+      },
+      error: () => done(false, 'goals'),
     });
     this.subscriptionsApi.list().subscribe({
       next: (s) => {

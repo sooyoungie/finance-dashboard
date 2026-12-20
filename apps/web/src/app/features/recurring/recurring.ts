@@ -24,6 +24,8 @@ import { PageState } from '../../shared/page-state';
 import { TypeToggle } from '../../shared/type-toggle';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 
 @Component({
   selector: 'app-recurring',
@@ -41,9 +43,15 @@ import { PageActions } from '../../core/page-actions';
     MoneyInput,
     PageState,
     TypeToggle,
+    FirstHint,
   ],
   template: `
     <div class="page">
+      @if (!onboarding.hasHint('recurring')) {
+        <fd-first-hint (ack)="onboarding.markHint('recurring')">
+          Recurring is for bills that come back every month or week. Mark them once.
+        </fd-first-hint>
+      }
       @if (formOpen()) {
       <!-- The builder is a sheet, not a card in the flow: writing a rule is a
            different job from reading the list, and the list should not jump
@@ -442,6 +450,7 @@ export class Recurring implements OnDestroy {
   private readonly categoriesApi = inject(CategoriesApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  readonly onboarding = inject(Onboarding);
 
   readonly rules = signal<RecurringRule[]>([]);
   readonly accounts = signal<Account[]>([]);

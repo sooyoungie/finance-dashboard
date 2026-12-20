@@ -40,6 +40,8 @@ import { PageState } from '../../shared/page-state';
 import { TypeToggle } from '../../shared/type-toggle';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 
 @Component({
   selector: 'app-transactions',
@@ -57,19 +59,26 @@ import { PageActions } from '../../core/page-actions';
     MoneyInput,
     PageState,
     TypeToggle,
+    FirstHint,
   ],
   template: `
     <div class="page">
+      @if (!onboarding.hasHint('transactions')) {
+        <fd-first-hint (ack)="onboarding.markHint('transactions')">
+          A transaction is money that already moved. A budget is a plan for money
+          before it moves.
+        </fd-first-hint>
+      }
       @if (noAccounts()) {
       <mat-card class="setup-account">
         <mat-card-content>
           <span class="setup-mark" aria-hidden="true"><mat-icon>account_balance_wallet</mat-icon></span>
           <div class="setup-copy">
-            <strong>Set up an account first</strong>
+            <strong>Add an account to start recording</strong>
             <p>
-              A transaction lives in one of your accounts. Add the account you
-              pay from, or the one your salary lands in, and this page opens
-              up for adding transactions.
+              An account is a wallet, bank, or card. Every transaction belongs
+              to one, so add the account you pay from, or the one your salary
+              lands in, and this page opens up for adding transactions.
             </p>
           </div>
           <button mat-flat-button type="button" class="setup-action" (click)="goToAccounts()">
@@ -90,6 +99,10 @@ import { PageActions } from '../../core/page-actions';
             [value]="form.type"
             (valueChange)="setType($event)"
           />
+          <p class="toggle-helper">
+            Expense = money out. Income = money in. Transfer = moving between
+            your own accounts.
+          </p>
 
           <form class="row" (ngSubmit)="create()">
             <mat-form-field appearance="outline" class="amount">
@@ -196,6 +209,11 @@ import { PageActions } from '../../core/page-actions';
                 (click)="setType('transfer')"
               >Transfer</button>
             </div>
+
+            <p class="toggle-helper cmd-helper">
+              Expense = money out. Income = money in. Transfer = moving between
+              your own accounts.
+            </p>
 
             <label class="sr-only" for="cmd-amount">Amount in rupiah</label>
             <input
@@ -517,6 +535,17 @@ import { PageActions } from '../../core/page-actions';
       }
       .toggles {
         margin-bottom: 0.75rem;
+      }
+      /* The one line that names what each toggle choice means. Always
+         visible: it is short and it is the exact place users get lost. */
+      .toggle-helper {
+        margin: -0.4rem 0 0.75rem;
+        font-size: 0.8rem;
+        color: var(--fd-ink-soft);
+      }
+      .cmd-helper {
+        flex-basis: 100%;
+        margin: 0;
       }
       .row,
       .filters {
@@ -1002,6 +1031,7 @@ export class Transactions implements OnDestroy {
   private readonly actions = inject(PageActions);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  readonly onboarding = inject(Onboarding);
 
   readonly accounts = signal<Account[]>([]);
   readonly categories = signal<Category[]>([]);

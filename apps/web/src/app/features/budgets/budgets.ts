@@ -15,6 +15,8 @@ import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 
 @Component({
   selector: 'app-budgets',
@@ -30,9 +32,15 @@ import { PageActions } from '../../core/page-actions';
     CurrencyMinorPipe,
     MoneyInput,
     PageState,
+    FirstHint,
   ],
   template: `
     <div class="page">
+      @if (!onboarding.hasHint('budgets')) {
+        <fd-first-hint (ack)="onboarding.markHint('budgets')">
+          A budget is a monthly limit for one category. It warns you before the limit is reached.
+        </fd-first-hint>
+      }
       <mat-card>
         <mat-card-header>
           <mat-card-title>Monthly budgets</mat-card-title>
@@ -262,6 +270,7 @@ export class Budgets implements OnDestroy {
   private readonly categoriesApi = inject(CategoriesApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  readonly onboarding = inject(Onboarding);
 
   readonly budgets = signal<Budget[]>([]);
   readonly categories = signal<Category[]>([]);

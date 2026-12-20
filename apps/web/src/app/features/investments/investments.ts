@@ -23,6 +23,8 @@ import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
+import { Onboarding } from '../../core/onboarding';
+import { FirstHint } from '../../shared/first-hint';
 
 @Component({
   selector: 'app-investments',
@@ -38,9 +40,15 @@ import { PageActions } from '../../core/page-actions';
     CurrencyMinorPipe,
     MoneyInput,
     PageState,
+    FirstHint,
   ],
   template: `
     <div class="page">
+      @if (!onboarding.hasHint('investments')) {
+        <fd-first-hint (ack)="onboarding.markHint('investments')">
+          Investments are things you hold beyond cash: gold, shares, funds.
+        </fd-first-hint>
+      }
       <div class="summary">
         @if (portfolioLoading()) {
           @for (i of [1, 2, 3]; track i) {
@@ -550,6 +558,7 @@ export class Investments implements OnDestroy {
   private readonly accountsApi = inject(AccountsApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  readonly onboarding = inject(Onboarding);
 
   readonly portfolio = signal<Portfolio | null>(null);
   readonly transactions = signal<InvestmentTransaction[]>([]);

@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, signal } from '@angular/core';
 import {
   NavigationEnd,
   Router,
@@ -148,6 +148,7 @@ interface NavGroup {
               </button>
             }
           </header>
+          <p class="page-purpose">{{ purpose() }}</p>
           <router-outlet />
         </main>
 
@@ -377,6 +378,16 @@ interface NavGroup {
         font-weight: 600;
         letter-spacing: -0.035em;
         line-height: 1.05;
+      }
+      .page-purpose {
+        margin: -18px 0 22px;
+        font-size: 0.88rem;
+        color: var(--fd-ink-soft);
+      }
+      @media (max-width: 860px) {
+        .page-purpose {
+          margin: -8px 0 16px;
+        }
       }
       .head-action {
         flex: none;
@@ -700,6 +711,21 @@ export class Shell {
 
   readonly moreOpen = signal(false);
   readonly section = signal('Overview');
+
+  /** One plain-language line under the page title, permanent on every screen. */
+  private readonly purposes: Record<string, string> = {
+    Overview: 'Your whole money picture at a glance.',
+    Transactions: 'Every rupiah in and out, in one list.',
+    Accounts: 'Where your money lives.',
+    Budgets: 'A monthly limit per category.',
+    Recurring: 'Bills that repeat, tracked for you.',
+    Subscriptions: 'Renewals to watch.',
+    Investments: 'What you hold beyond cash.',
+    Goals: 'Save toward a target.',
+    Currencies: "Today's exchange rates.",
+  };
+
+  readonly purpose = computed(() => this.purposes[this.section()] ?? '');
 
   constructor() {
     this.section.set(this.sectionFor(this.router.url));
