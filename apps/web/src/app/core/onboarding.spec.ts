@@ -29,6 +29,14 @@ describe('Onboarding', () => {
     expect(service.state().hintsSeen).toEqual(['accounts']);
   });
 
+  it('completeWelcome stores the goal and marks the welcome seen', () => {
+    TestBed.inject(Onboarding).completeWelcome('save');
+    const stored = JSON.parse(localStorage.getItem('fd.onboarding') ?? '{}');
+    expect(stored.dismissed).toBe(true);
+    expect(stored.goal).toBe('save');
+    expect(TestBed.inject(Onboarding).state().dismissed).toBe(true);
+  });
+
   it('ignores a stored goal that is not one of the three', () => {
     localStorage.setItem('fd.onboarding', JSON.stringify({ dismissed: false, goal: 'all', hintsSeen: [] }));
     expect(TestBed.inject(Onboarding).state().goal).toBeNull();

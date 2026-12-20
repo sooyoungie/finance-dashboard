@@ -15,6 +15,11 @@ export const routes: Routes = [
       import('./features/auth/register/register').then((m) => m.Register),
   },
   {
+    path: 'welcome',
+    loadComponent: () =>
+      import('./features/auth/welcome/welcome').then((m) => m.Welcome),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./layout/shell/shell').then((m) => m.Shell),

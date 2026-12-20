@@ -11,6 +11,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../../core/auth/auth.service';
+import { Onboarding } from '../../../core/onboarding';
 
 @Component({
   selector: 'app-register',
@@ -94,6 +95,7 @@ export class Register {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly onboarding = inject(Onboarding);
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -110,9 +112,16 @@ export class Register {
     this.loading.set(true);
     this.error.set(null);
     this.auth.register(this.form.getRawValue()).subscribe({
-      // A fresh account has nowhere to put a transaction yet, so the first
-      // stop after sign-up is setting up an account.
-      next: () => void this.router.navigate(['/accounts'], { queryParams: { add: 1 } }),
+      // A fresh account has nowhere to put a transaction yet. The welcome
+      // screen is the first stop when this browser has not seen it; once the
+      // flag is set, registration goes straight to account setup as before.
+      next: () => {
+        if (this.onboarding.state().dismissed) {
+          void this.router.navigate(['/accounts'], { queryParams: { add: 1 } });
+        } else {
+          void this.router.navigate(['/welcome']);
+        }
+      },
       error: (err: HttpErrorResponse) => {
         this.error.set(err.error?.message ?? 'Registration failed');
         this.loading.set(false);

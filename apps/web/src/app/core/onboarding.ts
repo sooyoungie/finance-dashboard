@@ -53,6 +53,15 @@ export class Onboarding {
     this.write({ ...this.state(), dismissed: true });
   }
 
+  /**
+   * End of the welcome screen: the goal is stored and the welcome is marked
+   * seen. This is the same dismissal bit the checklist uses, so the card
+   * never shows again after the user has already been through setup here.
+   */
+  completeWelcome(goal: OnboardingGoal): void {
+    this.write({ ...this.state(), dismissed: true, goal });
+  }
+
   setGoal(goal: OnboardingGoal): void {
     this.write({ ...this.state(), goal });
   }
