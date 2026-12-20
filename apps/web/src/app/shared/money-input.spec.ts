@@ -17,19 +17,32 @@ describe('groupDigits', () => {
   template: `
     <input fdMoney name="amount" [(ngModel)]="amount" />
     <input fdMoney [decimals]="2" name="rate" [(ngModel)]="rate" />
+    <input fdMoney [plain]="true" name="units" [(ngModel)]="units" />
   `,
   imports: [FormsModule, MoneyInput],
 })
 class Host {
   amount: number | null = null;
   rate: number | null = null;
+  units: number | null = null;
 }
 
 function setup() {
   const fixture = TestBed.createComponent(Host);
   fixture.detectChanges();
-  const els = fixture.nativeElement.querySelectorAll('input');
-  return { fixture, amountEl: els[0] as HTMLInputElement, rateEl: els[1] as HTMLInputElement };
+  const el = fixture.nativeElement;
+  return {
+    fixture,
+    amountEl: el.querySelector('input[name="amount"]') as HTMLInputElement,
+    rateEl: el.querySelector('input[name="rate"]') as HTMLInputElement,
+    unitsEl: el.querySelector('input[name="units"]') as HTMLInputElement,
+  };
+}
+
+function type(el: HTMLInputElement, text: string, fixture: any) {
+  el.value = text;
+  el.dispatchEvent(new Event('input'));
+  fixture.detectChanges();
 }
 
 describe('MoneyInput', () => {
@@ -39,105 +52,152 @@ describe('MoneyInput', () => {
 
   it('shows 100000 as 100.000 while typing', () => {
     const { fixture, amountEl } = setup();
-    amountEl.value = '100000';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(amountEl, '100000', fixture);
     expect(amountEl.value).toBe('100.000');
     expect(fixture.componentInstance.amount).toBe(100000);
   });
 
   it('shows 1000000 as 1.000.000', () => {
     const { fixture, amountEl } = setup();
-    amountEl.value = '1000000';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(amountEl, '1000000', fixture);
     expect(amountEl.value).toBe('1.000.000');
     expect(fixture.componentInstance.amount).toBe(1000000);
   });
 
   it('keeps dots out of the stored number', () => {
     const { fixture, amountEl } = setup();
-    amountEl.value = '1.000.000';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(amountEl, '1.000.000', fixture);
     expect(fixture.componentInstance.amount).toBe(1000000);
+  });
+
+  it('drops leading zeros instead of showing 000.786.867.876', () => {
+    const { fixture, amountEl } = setup();
+    type(amountEl, '000786867876', fixture);
+    expect(amountEl.value).toBe('786.867.876');
+    expect(fixture.componentInstance.amount).toBe(786867876);
+  });
+
+  it('shows a single zero as 0', () => {
+    const { fixture, amountEl } = setup();
+    type(amountEl, '0', fixture);
+    expect(amountEl.value).toBe('0');
+    expect(fixture.componentInstance.amount).toBe(0);
   });
 
   it('clears to an empty model when emptied', () => {
     const { fixture, amountEl } = setup();
-    amountEl.value = '50000';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    amountEl.value = '';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(amountEl, '50000', fixture);
+    type(amountEl, '', fixture);
     expect(amountEl.value).toBe('');
     expect(fixture.componentInstance.amount).toBe(null);
   });
 
   it('ignores letters and stray symbols', () => {
     const { fixture, amountEl } = setup();
-    amountEl.value = 'abc12x3.45';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(amountEl, 'abc12x3.45', fixture);
     expect(amountEl.value).toBe('12.345');
     expect(fixture.componentInstance.amount).toBe(12345);
   });
 
   it('round-trips an edited value through the model', async () => {
     const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.amount = 44400000;
     await fixture.whenStable();
     fixture.detectChanges();
-    const el = fixture.nativeElement.querySelector('input[name="amount"]') as HTMLInputElement;
-    const dir = fixture.debugElement.query((d) => d.name === 'input').injector.get(MoneyInput);
-    dir.writeValue(44400000);
-    expect(el.value).toBe('44.400.000');
+    const amountEl = fixture.nativeElement.querySelector('input[name="amount"]') as HTMLInputElement;
+    expect(amountEl.value).toBe('44.400.000');
+    const dir = fixture.debugElement
+      .query((d) => d.name === 'input')
+      .injector.get(MoneyInput);
     dir.writeValue(null);
-    expect(el.value).toBe('');
+    expect(amountEl.value).toBe('');
   });
 
-  it('keeps two decimals on a rate field', () => {
+  it('keeps every typed fraction digit on a rate field', () => {
     const { fixture, rateEl } = setup();
-    rateEl.value = '15875.5';
-    rateEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(rateEl, '15875.5', fixture);
     expect(rateEl.value).toBe('15.875,5');
     expect(fixture.componentInstance.rate).toBe(15875.5);
   });
 
-  it('pads a leading dot into a fraction on a rate field', () => {
+  it('does not cap the fraction at two digits while typing', () => {
     const { fixture, rateEl } = setup();
-    rateEl.value = ',5';
-    rateEl.dispatchEvent(new Event('input'));
+    type(rateEl, '1.2345', fixture);
+    expect(rateEl.value).toBe('1,2345');
+    expect(fixture.componentInstance.rate).toBe(1.2345);
+  });
+
+  it('rounds the fraction on blur to the field decimals', () => {
+    const { fixture, rateEl } = setup();
+    type(rateEl, '1.2345', fixture);
+    rateEl.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
+    expect(rateEl.value).toBe('1,23');
+    expect(fixture.componentInstance.rate).toBe(1.2345);
+  });
+
+  it('pads a leading comma into a fraction on a rate field', () => {
+    const { fixture, rateEl } = setup();
+    type(rateEl, ',5', fixture);
     expect(rateEl.value).toBe('0,5');
     expect(fixture.componentInstance.rate).toBe(0.5);
   });
 
   it('keeps an IDR field free of fractions', () => {
     const { fixture, amountEl } = setup();
-    amountEl.value = '12.5';
-    amountEl.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type(amountEl, '12.5', fixture);
     expect(amountEl.value).toBe('125');
     expect(fixture.componentInstance.amount).toBe(125);
   });
 
   it('writes back a decimal value with grouping on a rate field', async () => {
     const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.rate = 15875.5;
     await fixture.whenStable();
     fixture.detectChanges();
     const rateEl = fixture.nativeElement.querySelector('input[name="rate"]') as HTMLInputElement;
-    const dir = fixture.debugElement
-      .queryAll((d) => d.name === 'input')[1]
-      .injector.get(MoneyInput);
-    dir.writeValue(15875.5);
     expect(rateEl.value).toBe('15.875,50');
   });
 
+  it('keeps units ungrouped with a period decimal', () => {
+    const { fixture, unitsEl } = setup();
+    type(unitsEl, '1500.25', fixture);
+    expect(unitsEl.value).toBe('1500.25');
+    expect(fixture.componentInstance.units).toBe(1500.25);
+  });
+
+  it('does not group large unit counts', () => {
+    const { fixture, unitsEl } = setup();
+    type(unitsEl, '123456.789', fixture);
+    expect(unitsEl.value).toBe('123456.789');
+    expect(fixture.componentInstance.units).toBe(123456.789);
+  });
+
+  it('trims leading zeros on units too', () => {
+    const { fixture, unitsEl } = setup();
+    type(unitsEl, '007.5', fixture);
+    expect(unitsEl.value).toBe('7.5');
+    expect(fixture.componentInstance.units).toBe(7.5);
+  });
+
+  it('writes back a units value exactly as stored', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.units = 1500.25;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const unitsEl = fixture.nativeElement.querySelector('input[name="units"]') as HTMLInputElement;
+    expect(unitsEl.value).toBe('1500.25');
+  });
+
   it('offers a numeric pad and no number spinner', () => {
-    const { amountEl } = setup();
+    const { amountEl, rateEl, unitsEl } = setup();
     expect(amountEl.getAttribute('inputmode')).toBe('numeric');
     expect(amountEl.getAttribute('type')).toBeNull();
+    // The rate input carries [decimals]=2, the units input is plain with a
+    // period decimal; both get a decimal pad.
+    const rate = setup();
+    expect(rate.rateEl.getAttribute('inputmode')).toBe('decimal');
+    const plain = setup();
+    expect(plain.unitsEl.getAttribute('inputmode')).toBe('numeric');
   });
 });

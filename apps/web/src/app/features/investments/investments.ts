@@ -227,7 +227,7 @@ import { PageActions } from '../../core/page-actions';
             </mat-form-field>
             <mat-form-field appearance="outline" class="small">
               <mat-label>Units</mat-label>
-              <input matInput name="units" fdMoney [decimals]="6" inputmode="decimal" min="0" [(ngModel)]="txForm.units" />
+              <input matInput name="units" fdMoney [plain]="true" inputmode="decimal" min="0" [(ngModel)]="txForm.units" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Price / unit</mat-label>
