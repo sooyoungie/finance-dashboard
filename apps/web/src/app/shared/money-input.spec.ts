@@ -120,6 +120,23 @@ describe('MoneyInput', () => {
     expect(fixture.componentInstance.rate).toBe(15875.5);
   });
 
+  it('keeps a long comma fraction through blur instead of rounding to 7,69', () => {
+    const { fixture, rateEl } = setup();
+    type(rateEl, '7.693242343', fixture);
+    expect(rateEl.value).toBe('7,693242343');
+    rateEl.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(rateEl.value).toBe('7,693242343');
+    expect(fixture.componentInstance.rate).toBe(7.693242343);
+  });
+
+  it('grows the whole part past one digit with a fraction attached', () => {
+    const { fixture, rateEl } = setup();
+    type(rateEl, '15875.50', fixture);
+    expect(rateEl.value).toBe('15.875,50');
+    expect(fixture.componentInstance.rate).toBe(15875.5);
+  });
+
   it('does not cap the fraction at two digits while typing', () => {
     const { fixture, rateEl } = setup();
     type(rateEl, '1.2345', fixture);
@@ -127,12 +144,12 @@ describe('MoneyInput', () => {
     expect(fixture.componentInstance.rate).toBe(1.2345);
   });
 
-  it('rounds the fraction on blur to the field decimals', () => {
+  it('rounds nothing on blur: the field redraws the full value', () => {
     const { fixture, rateEl } = setup();
     type(rateEl, '1.2345', fixture);
     rateEl.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
-    expect(rateEl.value).toBe('1,23');
+    expect(rateEl.value).toBe('1,2345');
     expect(fixture.componentInstance.rate).toBe(1.2345);
   });
 
@@ -156,7 +173,7 @@ describe('MoneyInput', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const rateEl = fixture.nativeElement.querySelector('input[name="rate"]') as HTMLInputElement;
-    expect(rateEl.value).toBe('15.875,50');
+    expect(rateEl.value).toBe('15.875,5');
   });
 
   it('keeps units ungrouped with a period decimal', () => {

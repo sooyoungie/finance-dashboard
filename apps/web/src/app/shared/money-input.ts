@@ -10,10 +10,11 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
  * Three field shapes:
  * - IDR amounts (default): whole rupiah, digits grouped ("1.234.567"),
  *   leading zeros dropped ("007" reads as 7).
- * - Decimal fields ([decimals]="2", e.g. rates): the user's period becomes
- *   the Indonesian comma ("15.875,5"), because a "." there would be
- *   ambiguous with grouping. Every typed fraction digit stays while
- *   typing; on blur the value rounds to the field's decimals.
+ * - Decimal fields ([decimals]="2", e.g. currency amounts and rates): the
+ *   user's period becomes the Indonesian comma ("15.875,5"), because a "."
+ *   there would be ambiguous with grouping. The comma is a decimal marker,
+ *   not a fixed two-place cap: "7,693242343" keeps every typed digit while
+ *   typing and on blur; nothing rounds.
  * - Plain quantity fields ([plain], e.g. investment units): no grouping
  *   and a period decimal ("1500.25"), because units are a count, not
  *   money, and a comma there reads as a thousands separator.
@@ -102,9 +103,9 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
 
   @HostListener('blur')
   handleBlur(): void {
-    // Round a decimal field to its decimals now that typing is done, so the
-    // stored value matches what the field shows. Reads the parsed value
-    // back through writeView, which formats with the field's shape.
+    // Redraw the parsed value, keeping every typed digit: this is a currency
+    // amount with a comma decimal, not a fixed-precision rate, so
+    // "7,693242343" must not become "7,69" when the field loses focus.
     const raw = this.el.nativeElement.value;
     const parsed = raw.trim() === '' ? null : Number(raw.replace(/\./g, '').replace(',', '.'));
     if (parsed !== null && !Number.isNaN(parsed)) {
@@ -149,10 +150,12 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
       this.el.nativeElement.value = shown;
       return;
     }
-    const fractionLength = this.fractionLength();
-    if (fractionLength > 0) {
-      const fixed = Math.abs(value).toFixed(fractionLength);
-      const [whole, fraction] = fixed.split('.');
+    if (this.fractionLength() > 0) {
+      // A currency amount keeps every digit the user typed: the comma is a
+      // decimal separator, not a fixed two-place rate, so "7,693242343"
+      // redraws as itself (grouped whole part, full fraction).
+      const text = String(Math.abs(value));
+      const [whole, fraction = ''] = text.split('.');
       const shown = `${groupDigits(whole)}${fraction ? ',' + fraction : ''}`;
       this.el.nativeElement.value = value < 0 ? `-${shown}` : shown;
       return;
