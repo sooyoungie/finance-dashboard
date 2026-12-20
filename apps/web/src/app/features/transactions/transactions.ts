@@ -35,6 +35,7 @@ import {
 } from '../../core/api/transactions.api';
 import { skip } from 'rxjs';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input';
 import { PageState } from '../../shared/page-state';
 import { TypeToggle } from '../../shared/type-toggle';
 import { Feedback } from '../../shared/feedback.service';
@@ -53,6 +54,7 @@ import { PageActions } from '../../core/page-actions';
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
     TypeToggle,
   ],
@@ -95,7 +97,8 @@ import { PageActions } from '../../core/page-actions';
               <input
                 matInput
                 name="amount"
-                type="number"
+                fdMoney
+                inputmode="numeric"
                 min="1"
                 [(ngModel)]="form.amount"
                 required
@@ -191,7 +194,7 @@ import { PageActions } from '../../core/page-actions';
                 type="button"
                 [class.on]="form.type === 'transfer'"
                 (click)="setType('transfer')"
-              >Move</button>
+              >Transfer</button>
             </div>
 
             <label class="sr-only" for="cmd-amount">Amount in rupiah</label>
@@ -199,9 +202,9 @@ import { PageActions } from '../../core/page-actions';
               id="cmd-amount"
               class="cmd-amount"
               name="cmdAmount"
-              type="number"
-              min="1"
+              fdMoney
               inputmode="numeric"
+              min="1"
               placeholder="Amount"
               [(ngModel)]="form.amount"
             />
@@ -317,6 +320,7 @@ import { PageActions } from '../../core/page-actions';
                 <span
                   class="cell amount"
                   [class.income]="tx.type === 'income'"
+                  [class.expense]="tx.type === 'expense'"
                   [class.transfer]="tx.type === 'transfer'"
                 >
                   {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ tx.amountMinor | currencyMinor }}
@@ -796,6 +800,9 @@ import { PageActions } from '../../core/page-actions';
       }
       .cell.amount.income {
         color: var(--fd-good);
+      }
+      .cell.amount.expense {
+        color: var(--fd-brick);
       }
       .cell.amount.transfer {
         color: var(--mat-sys-on-surface-variant);

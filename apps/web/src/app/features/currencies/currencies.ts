@@ -10,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { ConvertResult, CurrencyRate } from '../../core/api/api.models';
 import { CurrenciesApi } from '../../core/api/currencies.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { friendlyError } from '../../shared/http-error';
 
 /** Currencies pinned to the board, in reading order. */
@@ -43,6 +44,7 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    MoneyInput,
   ],
   template: `
     <div class="page fx-page">
@@ -150,7 +152,8 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
               <input
                 matInput
                 name="amount"
-                type="number"
+                fdMoney
+                [decimals]="2"
                 min="0"
                 step="any"
                 [(ngModel)]="convertForm.amount"
@@ -240,7 +243,8 @@ const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW', 'VND', 'CLP', 'ISK']);
               <input
                 matInput
                 name="rate"
-                type="number"
+                fdMoney
+                [decimals]="2"
                 min="0"
                 step="0.01"
                 [(ngModel)]="rateForm.rate"

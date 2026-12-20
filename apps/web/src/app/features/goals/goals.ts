@@ -12,6 +12,7 @@ import { AccountsApi } from '../../core/api/accounts.api';
 import { Account, Goal } from '../../core/api/api.models';
 import { GoalsApi } from '../../core/api/goals.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
@@ -29,6 +30,7 @@ import { PageActions } from '../../core/page-actions';
     MatProgressBarModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
   ],
   template: `
@@ -47,7 +49,7 @@ import { PageActions } from '../../core/page-actions';
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Target (IDR)</mat-label>
-              <input matInput name="target" type="number" min="1" [(ngModel)]="form.target" required />
+              <input matInput name="target" fdMoney inputmode="numeric" min="1" [(ngModel)]="form.target" required />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Target date</mat-label>

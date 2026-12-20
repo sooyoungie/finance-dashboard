@@ -10,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { AccountsApi } from '../../core/api/accounts.api';
 import { Account, AccountType } from '../../core/api/api.models';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
@@ -31,6 +32,7 @@ import {
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
   ],
   template: `
@@ -62,7 +64,8 @@ import {
               <input
                 matInput
                 name="opening"
-                type="number"
+                fdMoney
+                inputmode="numeric"
                 [(ngModel)]="form.opening"
               />
             </mat-form-field>
@@ -224,7 +227,7 @@ import {
         font-size: 1.35rem;
       }
       .balance.negative {
-        color: var(--mat-sys-error);
+        color: var(--fd-brick);
       }
       .opening {
         font-size: 0.8rem;

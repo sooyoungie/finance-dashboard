@@ -19,6 +19,7 @@ import {
 } from '../../core/api/api.models';
 import { InvestmentsApi } from '../../core/api/investments.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
@@ -35,6 +36,7 @@ import { PageActions } from '../../core/page-actions';
     MatInputModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
   ],
   template: `
@@ -176,7 +178,8 @@ import { PageActions } from '../../core/page-actions';
                     <mat-label>New price</mat-label>
                     <input
                       matInput
-                      type="number"
+                      fdMoney
+                      inputmode="numeric"
                       min="0"
                       [name]="'price-' + holding.id"
                       [(ngModel)]="prices[holding.id]"
@@ -224,15 +227,15 @@ import { PageActions } from '../../core/page-actions';
             </mat-form-field>
             <mat-form-field appearance="outline" class="small">
               <mat-label>Units</mat-label>
-              <input matInput name="units" type="number" min="0" step="0.000001" [(ngModel)]="txForm.units" />
+              <input matInput name="units" fdMoney [decimals]="6" inputmode="decimal" min="0" [(ngModel)]="txForm.units" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Price / unit</mat-label>
-              <input matInput name="price" type="number" min="0" [(ngModel)]="txForm.pricePerUnit" />
+              <input matInput name="price" fdMoney inputmode="numeric" min="0" [(ngModel)]="txForm.pricePerUnit" />
             </mat-form-field>
             <mat-form-field appearance="outline" class="small">
               <mat-label>Fee</mat-label>
-              <input matInput name="fee" type="number" min="0" [(ngModel)]="txForm.fee" />
+              <input matInput name="fee" fdMoney inputmode="numeric" min="0" [(ngModel)]="txForm.fee" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Date</mat-label>

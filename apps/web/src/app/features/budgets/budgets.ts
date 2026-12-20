@@ -11,6 +11,7 @@ import { Budget, Category } from '../../core/api/api.models';
 import { BudgetsApi } from '../../core/api/budgets.api';
 import { CategoriesApi } from '../../core/api/categories.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
@@ -27,6 +28,7 @@ import { PageActions } from '../../core/page-actions';
     MatProgressBarModule,
     MatSelectModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
   ],
   template: `
@@ -59,7 +61,8 @@ import { PageActions } from '../../core/page-actions';
               <input
                 matInput
                 name="limit"
-                type="number"
+                fdMoney
+                inputmode="numeric"
                 min="1"
                 [(ngModel)]="form.limit"
                 required

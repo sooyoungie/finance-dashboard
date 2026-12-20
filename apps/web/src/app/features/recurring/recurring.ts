@@ -19,6 +19,7 @@ import {
 import { CategoriesApi } from '../../core/api/categories.api';
 import { RecurringApi } from '../../core/api/recurring.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { TypeToggle } from '../../shared/type-toggle';
 import { Feedback } from '../../shared/feedback.service';
@@ -37,6 +38,7 @@ import { PageActions } from '../../core/page-actions';
     MatSelectModule,
     MatSlideToggleModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
     TypeToggle,
   ],
@@ -71,7 +73,7 @@ import { PageActions } from '../../core/page-actions';
           <form class="row" (ngSubmit)="create()">
             <mat-form-field appearance="outline">
               <mat-label>Amount (IDR)</mat-label>
-              <input matInput name="amount" type="number" min="1" [(ngModel)]="form.amount" required />
+              <input matInput name="amount" fdMoney inputmode="numeric" min="1" [(ngModel)]="form.amount" required />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>{{ form.type === 'transfer' ? 'From' : 'Account' }}</mat-label>

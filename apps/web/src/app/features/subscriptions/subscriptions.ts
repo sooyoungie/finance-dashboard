@@ -15,6 +15,7 @@ import {
 import { CategoriesApi } from '../../core/api/categories.api';
 import { SubscriptionsApi } from '../../core/api/subscriptions.api';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
+import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
@@ -47,6 +48,7 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
     MatCardModule,
     MatIconModule,
     CurrencyMinorPipe,
+    MoneyInput,
     PageState,
   ],
   template: `
@@ -259,9 +261,10 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
                   <input
                     id="sub-amount"
                     name="amount"
-                    type="number"
+                    fdMoney
+                    inputmode="numeric"
                     min="1"
-                    placeholder="186000"
+                    placeholder="186.000"
                     [(ngModel)]="form.amount"
                     required
                   />

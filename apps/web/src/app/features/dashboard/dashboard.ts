@@ -428,7 +428,11 @@ const DARK_CHART: ChartPalette = {
                     {{ tx.occurredOn | date: 'mediumDate' }} &#183; {{ tx.account.name }}
                   </span>
                 </div>
-                <span class="amount" [class.income]="tx.type === 'income'">
+                <span
+                  class="amount"
+                  [class.income]="tx.type === 'income'"
+                  [class.expense]="tx.type === 'expense'"
+                >
                   {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''
                   }}{{ tx.amountMinor | currencyMinor }}
                 </span>
@@ -515,7 +519,7 @@ const DARK_CHART: ChartPalette = {
         overflow-wrap: anywhere;
       }
       .answer-value.negative {
-        color: #f2b3a3;
+        color: var(--fd-brick);
       }
       .answer-sub {
         font-size: 0.8rem;
@@ -578,7 +582,7 @@ const DARK_CHART: ChartPalette = {
         color: var(--fd-on-pine);
       }
       .account-amount.negative {
-        color: #f2b3a3;
+        color: var(--fd-brick);
       }
       .answer-skeleton {
         display: block;
@@ -666,10 +670,10 @@ const DARK_CHART: ChartPalette = {
         white-space: nowrap;
       }
       .flow-row dd.up {
-        color: #9fd3ae;
+        color: var(--fd-good);
       }
       .flow-row dd.down {
-        color: #f0b3a3;
+        color: var(--fd-brick);
       }
       .stale {
         opacity: 0.75;
@@ -978,6 +982,9 @@ const DARK_CHART: ChartPalette = {
       }
       .amount.income {
         color: var(--fd-good);
+      }
+      .amount.expense {
+        color: var(--fd-brick);
       }
 
       @media (max-width: 1100px) {
