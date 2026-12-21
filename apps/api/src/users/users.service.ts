@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AvatarService } from './avatar.service.js';
 import type { UpdateUserDto } from './dto/update-user.dto.js';
 
 export interface UserSettings {
@@ -7,7 +8,17 @@ export interface UserSettings {
   email: string;
   displayName: string | null;
   theme: string;
+  /** Cache-busted URL of the stored avatar, or null for the initial. */
+  avatarUrl: string | null;
 }
+
+const SELECT = {
+  id: true,
+  email: true,
+  displayName: true,
+  theme: true,
+  avatarUpdatedAt: true,
+} as const;
 
 /**
  * The signed-in user's own profile and appearance. The web settings page
@@ -16,17 +27,20 @@ export interface UserSettings {
  */
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly avatar: AvatarService,
+  ) {}
 
   async get(userId: string): Promise<UserSettings> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, displayName: true, theme: true },
+      select: SELECT,
     });
     if (!user) {
       throw new NotFoundException('User not found.');
     }
-    return { ...user, theme: user.theme === 'dark' ? 'dark' : 'light' };
+    return this.toSettings(user);
   }
 
   async update(userId: string, dto: UpdateUserDto): Promise<UserSettings> {
@@ -51,5 +65,33 @@ export class UsersService {
       throw new NotFoundException('User not found.');
     }
     return this.get(userId);
+  }
+
+  async updateAvatar(userId: string, file: Express.Multer.File): Promise<UserSettings> {
+    await this.avatar.upload(userId, file);
+    return this.get(userId);
+  }
+
+  async removeAvatar(userId: string): Promise<UserSettings> {
+    await this.avatar.remove(userId);
+    return this.get(userId);
+  }
+
+  private toSettings(user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    theme: string;
+    avatarUpdatedAt: Date | null;
+  }): UserSettings {
+    return AvatarService.settingsWithAvatar(
+      {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        theme: user.theme === 'dark' ? 'dark' : 'light',
+      },
+      user.avatarUpdatedAt,
+    );
   }
 }

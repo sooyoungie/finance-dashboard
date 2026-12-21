@@ -1,4 +1,5 @@
 import { UsersService } from './users.service.js';
+import type { AvatarService } from './avatar.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 function makeService(over: Record<string, unknown> = {}) {
@@ -6,7 +7,14 @@ function makeService(over: Record<string, unknown> = {}) {
     user: { findUnique: vi.fn(), update: vi.fn() },
     ...over,
   };
-  const service = new UsersService(prisma as unknown as PrismaService);
+  const avatar = {
+    upload: vi.fn(),
+    remove: vi.fn(),
+  };
+  const service = new UsersService(
+    prisma as unknown as PrismaService,
+    avatar as unknown as AvatarService,
+  );
   return { service, prisma };
 }
 
@@ -18,6 +26,7 @@ describe('UsersService', () => {
       email: 'demo@example.com',
       displayName: 'Demo User',
       theme: 'dark',
+      avatarUpdatedAt: null,
     });
 
     const settings = await service.get('u1');
@@ -27,6 +36,7 @@ describe('UsersService', () => {
       email: 'demo@example.com',
       displayName: 'Demo User',
       theme: 'dark',
+      avatarUrl: null,
     });
   });
 
@@ -37,6 +47,7 @@ describe('UsersService', () => {
       email: 'demo@example.com',
       displayName: null,
       theme: 'solarized',
+      avatarUpdatedAt: null,
     });
 
     const settings = await service.get('u1');
