@@ -67,7 +67,12 @@ describe('Settings', () => {
       (r) => r.method === 'PUT' && r.url.includes('/users/me'),
     );
     expect(put.request.body).toEqual({ displayName: 'Renamed' });
-    put.flush({ displayName: 'Renamed', email: 'demo@example.com', theme: 'light' });
+    put.flush({
+      displayName: 'Renamed',
+      email: 'demo@example.com',
+      theme: 'light',
+      avatarUrl: null,
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(TestBed.inject(AuthService).user()?.displayName).toBe('Renamed');
   });
@@ -84,6 +89,63 @@ describe('Settings', () => {
       (r) => r.method === 'PUT' && r.url.includes('/users/me'),
     );
     expect(put.request.body).toEqual({ theme: 'dark' });
-    put.flush({ displayName: 'Demo User', email: 'demo@example.com', theme: 'dark' });
+    put.flush({
+      displayName: 'Demo User',
+      email: 'demo@example.com',
+      theme: 'dark',
+      avatarUrl: null,
+    });
+  });
+
+  it('uploads a picked photo and shows the returned avatar URL', async () => {
+    const { component } = make();
+    const file = new File(['fake-image-bytes'], 'me.png', { type: 'image/png' });
+    const pending = component.onFilePicked({ target: { files: [file], value: '' } } as unknown as Event);
+    const put = http.expectOne(
+      (r) => r.method === 'PUT' && r.url.includes('/users/me/avatar'),
+    );
+    expect(put.request.body).toBeInstanceOf(FormData);
+    put.flush({
+      displayName: 'Demo User',
+      email: 'demo@example.com',
+      theme: 'light',
+      avatarUrl: '/api/v1/users/me/avatar?v=2026-12-21T10%3A00%3A00.000Z',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pending;
+    expect(component.avatarUrl()).toContain('/users/me/avatar?v=');
+    expect(component.avatarError()).toBeNull();
+  });
+
+  it('shows a plain error when the photo is rejected', async () => {
+    const { component } = make();
+    const file = new File(['x'], 'me.txt', { type: 'text/plain' });
+    const pending = component.onFilePicked({ target: { files: [file], value: '' } } as unknown as Event);
+    const put = http.expectOne(
+      (r) => r.method === 'PUT' && r.url.includes('/users/me/avatar'),
+    );
+    put.flush({ message: 'Only PNG, JPEG, or WebP images are allowed.' }, { status: 400, statusText: 'Bad Request' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pending;
+    expect(component.avatarError()).toContain('could not be saved');
+    expect(component.avatarUrl()).toBeNull();
+  });
+
+  it('removes the photo and falls back to the initial', async () => {
+    const { component } = make();
+    component.avatarUrl.set('http://localhost/api/v1/users/me/avatar?v=1');
+    const pending = component.removePhoto();
+    const del = http.expectOne(
+      (r) => r.method === 'DELETE' && r.url.includes('/users/me/avatar'),
+    );
+    del.flush({
+      displayName: 'Demo User',
+      email: 'demo@example.com',
+      theme: 'light',
+      avatarUrl: null,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pending;
+    expect(component.avatarUrl()).toBeNull();
   });
 });

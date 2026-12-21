@@ -35,17 +35,53 @@ import { Feedback } from '../../shared/feedback.service';
         <p class="section-lead">How you appear in Fincodi.</p>
 
         <div class="avatar-row">
-          <span class="avatar" aria-hidden="true">{{
-            initials() || 'f.'
-          }}</span>
+          @if (avatarUrl(); as url) {
+            <img class="avatar" [src]="url" alt="Your profile picture" />
+          } @else {
+            <span class="avatar" aria-hidden="true">{{
+              initials() || 'f.'
+            }}</span>
+          }
           <div class="avatar-copy">
             <strong>Your picture</strong>
             <p>
-              Avatars arrive with the next update. Your initial stands in for
-              now, and it already shows in the sidebar.
+              A square photo works best. The server resizes it, so any JPG,
+              PNG or WebP up to 2 MB is fine.
             </p>
           </div>
         </div>
+        <div class="avatar-actions">
+          <button
+            mat-button
+            type="button"
+            [disabled]="savingAvatar()"
+            (click)="fileInput.click()"
+          >
+            <mat-icon>upload</mat-icon>
+            {{ avatarUrl() ? 'Change photo' : 'Upload photo' }}
+          </button>
+          @if (avatarUrl()) {
+            <button
+              mat-button
+              type="button"
+              [disabled]="savingAvatar()"
+              (click)="removePhoto()"
+            >
+              <mat-icon>delete</mat-icon>
+              Remove
+            </button>
+          }
+          <input
+            #fileInput
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            (change)="onFilePicked($event)"
+          />
+        </div>
+        @if (avatarError()) {
+          <p class="error" role="alert">{{ avatarError() }}</p>
+        }
 
         <form (ngSubmit)="saveName()">
           <mat-form-field appearance="outline">
@@ -189,6 +225,14 @@ import { Feedback } from '../../shared/feedback.service';
         font-family: var(--fd-font-display);
         font-size: 1.4rem;
         border: 1px solid color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
+      }
+      img.avatar {
+        object-fit: cover;
+      }
+      .avatar-actions {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
       }
       .avatar-copy p {
         margin: 2px 0 0;
@@ -346,6 +390,9 @@ export class Settings {
   readonly savingName = signal(false);
   readonly showPassword = signal(false);
   readonly themeError = signal<string | null>(null);
+  readonly avatarUrl = signal<string | null>(null);
+  readonly savingAvatar = signal(false);
+  readonly avatarError = signal<string | null>(null);
 
   readonly nameDirty = computed(() => this.name().trim() !== this.savedName());
   readonly initials = computed(() => {
@@ -355,6 +402,52 @@ export class Settings {
 
   resetName(): void {
     this.name.set(this.savedName());
+  }
+
+  async onFilePicked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    this.savingAvatar.set(true);
+    this.avatarError.set(null);
+    try {
+      const saved = await firstValueFrom(this.users.uploadAvatar(file));
+      this.applyAvatar(saved);
+      this.feedback.notice('Photo saved');
+    } catch (err) {
+      this.avatarError.set(
+        err instanceof HttpErrorResponse && err.status === 0
+          ? 'You seem offline. Try again when the connection is back.'
+          : 'That photo could not be saved. Try a JPG, PNG or WebP under 2 MB.',
+      );
+    } finally {
+      this.savingAvatar.set(false);
+    }
+  }
+
+  async removePhoto(): Promise<void> {
+    this.savingAvatar.set(true);
+    this.avatarError.set(null);
+    try {
+      const saved = await firstValueFrom(this.users.removeAvatar());
+      this.applyAvatar(saved);
+      this.feedback.notice('Photo removed');
+    } catch {
+      this.avatarError.set('The photo could not be removed. Try again.');
+    } finally {
+      this.savingAvatar.set(false);
+    }
+  }
+
+  private applyAvatar(saved: { avatarUrl: string | null }): void {
+    // The API path is relative; the client base makes it absolute, and the
+    // version query already in it busts the browser cache.
+    this.avatarUrl.set(
+      saved.avatarUrl ? new URL(saved.avatarUrl, this.users.meUrl()).toString() : null,
+    );
   }
 
   async saveName(): Promise<void> {

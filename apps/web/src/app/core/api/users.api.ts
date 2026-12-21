@@ -13,6 +13,8 @@ export interface UserSettings {
   displayName: string | null;
   email: string;
   theme: Theme;
+  /** Cache-busted avatar URL, or null when the initial shows instead. */
+  avatarUrl: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -24,7 +26,22 @@ export class UsersApi {
     return this.http.get<UserSettings>(`${this.base}/me`);
   }
 
+  /** The absolute base of /users/me, for resolving relative avatar URLs. */
+  meUrl(): string {
+    return `${this.base}/me`;
+  }
+
   update(payload: { displayName?: string | null; theme?: Theme }): Observable<UserSettings> {
     return this.http.put<UserSettings>(`${this.base}/me`, payload);
+  }
+
+  uploadAvatar(file: File): Observable<UserSettings> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.put<UserSettings>(`${this.base}/me/avatar`, form);
+  }
+
+  removeAvatar(): Observable<UserSettings> {
+    return this.http.delete<UserSettings>(`${this.base}/me/avatar`);
   }
 }
