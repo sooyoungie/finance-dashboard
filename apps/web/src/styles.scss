@@ -94,10 +94,6 @@ html {
   );
 }
 
-html.dark {
-  color-scheme: dark;
-}
-
 :root {
   --fd-font-display:
     'Bricolage Grotesque', 'Bricolage Grotesque Fallback', 'Instrument Sans', system-ui,
@@ -187,6 +183,18 @@ html.dark {
   --mat-card-outlined-container-shape: 16px;
 }
 
+// ---------------------------------------------------------------------------
+// Themes. One block per theme, all on the same token names: a new theme is a
+// new `:root[data-theme="..."]` block and nothing else has to change. `html`
+// carries the attribute; the `html.dark` class stays only for the styles and
+// charts that branch on it directly.
+// ---------------------------------------------------------------------------
+:root[data-theme='dark'],
+:root.dark {
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'],
 :root.dark {
   --fd-bg: #0f130e;
   --fd-surface: #161b15;
