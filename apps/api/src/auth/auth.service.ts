@@ -10,6 +10,7 @@ import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AvatarService } from '../users/avatar.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 
@@ -19,6 +20,8 @@ export interface PublicUser {
   displayName: string | null;
   baseCurrency: string;
   timezone: string;
+  /** Cache-busted avatar URL, or null when the initial shows instead. */
+  avatarUrl: string | null;
 }
 
 const REFRESH_COOKIE = 'refresh_token';
@@ -93,6 +96,7 @@ export class AuthService {
     displayName: string | null;
     baseCurrency: string;
     timezone: string;
+    avatarUpdatedAt: Date | null;
   }): PublicUser {
     return {
       id: u.id,
@@ -100,6 +104,7 @@ export class AuthService {
       displayName: u.displayName,
       baseCurrency: u.baseCurrency,
       timezone: u.timezone,
+      avatarUrl: AvatarService.url(u.avatarUpdatedAt),
     };
   }
 
