@@ -1,0 +1,406 @@
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { UsersApi } from '../../core/api/users.api';
+import { AuthService } from '../../core/auth/auth.service';
+import { THEMES, Theme, ThemeService } from '../../core/theme/theme.service';
+import { Feedback } from '../../shared/feedback.service';
+
+/**
+ * The one place a person changes how the app looks and who they are on it.
+ * Sign-in details are shown as facts, not dead inputs: the email is the
+ * sign-in identity, and the password is never stored on this device to show.
+ */
+@Component({
+  selector: 'fd-settings',
+  imports: [
+    CommonModule,
+    FormsModule,
+    MatButton,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+  ],
+  template: `
+    <div class="page">
+      <section class="card" aria-labelledby="profile-title">
+        <h2 id="profile-title">Profile</h2>
+        <p class="section-lead">How you appear in Fincodi.</p>
+
+        <div class="avatar-row">
+          <span class="avatar" aria-hidden="true">{{
+            initials() || 'f.'
+          }}</span>
+          <div class="avatar-copy">
+            <strong>Your picture</strong>
+            <p>
+              Avatars arrive with the next update. Your initial stands in for
+              now, and it already shows in the sidebar.
+            </p>
+          </div>
+        </div>
+
+        <form (ngSubmit)="saveName()">
+          <mat-form-field appearance="outline">
+            <mat-label>Display name</mat-label>
+            <input
+              matInput
+              [(ngModel)]="name"
+              name="displayName"
+              maxlength="60"
+              [disabled]="savingName()"
+            />
+            <mat-hint>Shown in the sidebar and on your avatar.</mat-hint>
+          </mat-form-field>
+          @if (nameDirty()) {
+            <div class="row-actions">
+              <button mat-flat-button type="submit" [disabled]="savingName()">
+                {{ savingName() ? 'Saving...' : 'Save name' }}
+              </button>
+              <button mat-button type="button" (click)="resetName()">
+                Cancel
+              </button>
+            </div>
+          }
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="signin-title">
+        <h2 id="signin-title">Sign-in details</h2>
+        <p class="section-lead">
+          These are your keys to Fincodi. They stay as they are for now.
+        </p>
+
+        <div class="fact">
+          <span class="fact-label">Email</span>
+          <span class="fact-value">{{ user()?.email }}</span>
+          <span class="fact-note">Your sign-in name. It cannot change here.</span>
+        </div>
+
+        <div class="fact">
+          <span class="fact-label">Password</span>
+          <span class="fact-value password">
+            {{ showPassword() ? 'Not stored on this device' : '••••••••••' }}</span>
+          <button
+            mat-button
+            type="button"
+            (click)="showPassword.set(!showPassword())"
+            [attr.aria-pressed]="showPassword()"
+          >
+            <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+            {{ showPassword() ? 'Hide' : 'Show' }}
+          </button>
+          <span class="fact-note">
+            The real password is checked on the server and never shown. A
+            change-password screen comes in a later update.
+          </span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">Appearance</h2>
+        <p class="section-lead">Pick how Fincodi looks. More themes later.</p>
+
+        <div class="theme-grid" role="radiogroup" aria-label="Color theme">
+          @for (t of themes; track t) {
+            <button
+              type="button"
+              class="theme-card"
+              role="radio"
+              [attr.aria-checked]="theme.theme() === t"
+              [class.selected]="theme.theme() === t"
+              (click)="pickTheme(t)"
+            >
+              <span class="swatch" [attr.data-theme]="t" aria-hidden="true">
+                <span class="sw-bg"></span>
+                <span class="sw-surface"></span>
+                <span class="sw-ink"></span>
+                <span class="sw-accent"></span>
+              </span>
+              <span class="theme-name">{{
+                t === 'light' ? 'Light' : 'Dark'
+              }}</span>
+              <mat-icon class="check">{{ theme.theme() === t ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            </button>
+          }
+        </div>
+        @if (themeError()) {
+          <p class="error" role="alert">{{ themeError() }}</p>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="danger-title">
+        <h2 id="danger-title">Session</h2>
+        <p class="section-lead">End this session on this device.</p>
+        <button mat-button class="signout" type="button" (click)="signOut()">
+          <mat-icon>logout</mat-icon>
+          Sign out
+        </button>
+      </section>
+    </div>
+  `,
+  styles: [
+    `
+      .page {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        max-width: 640px;
+      }
+      .card {
+        background: var(--fd-surface);
+        border: 1px solid var(--fd-line);
+        border-radius: var(--mat-sys-corner-large);
+        padding: 22px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 1.15rem;
+      }
+      .section-lead {
+        margin: -6px 0 2px;
+        color: var(--fd-ink-soft);
+        font-size: 0.9rem;
+      }
+      .avatar-row {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      .avatar {
+        flex: none;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--fd-pine);
+        color: var(--fd-on-pine);
+        font-family: var(--fd-font-display);
+        font-size: 1.4rem;
+        border: 1px solid color-mix(in srgb, var(--fd-on-pine) 20%, transparent);
+      }
+      .avatar-copy p {
+        margin: 2px 0 0;
+        color: var(--fd-ink-soft);
+        font-size: 0.88rem;
+      }
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      mat-form-field {
+        width: 100%;
+      }
+      .row-actions {
+        display: flex;
+        gap: 8px;
+      }
+      .fact {
+        display: grid;
+        grid-template-columns: 96px 1fr auto;
+        align-items: center;
+        gap: 4px 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--fd-line);
+      }
+      .fact:last-child {
+        border-bottom: none;
+      }
+      .fact-label {
+        font-weight: 600;
+        font-size: 0.9rem;
+      }
+      .fact-value {
+        font-family: var(--fd-font-body);
+        letter-spacing: 0.02em;
+        overflow-wrap: anywhere;
+      }
+      .fact-note {
+        grid-column: 2 / 4;
+        color: var(--fd-ink-soft);
+        font-size: 0.82rem;
+      }
+      .theme-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .theme-card {
+        position: relative;
+        border: 1px solid var(--fd-line-strong);
+        border-radius: var(--mat-sys-corner-medium);
+        background: var(--fd-surface);
+        padding: 12px;
+        cursor: pointer;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font: inherit;
+        color: inherit;
+      }
+      .theme-card.selected {
+        border-color: var(--fd-marigold);
+        outline: 2px solid var(--fd-marigold);
+        outline-offset: -1px;
+      }
+      .swatch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        gap: 3px;
+        border-radius: 8px;
+        overflow: hidden;
+        height: 64px;
+      }
+      .sw-bg {
+        grid-column: 1 / 3;
+      }
+      .theme-card[data-theme],
+      .swatch[data-theme] {
+        --sw-bg: var(--fd-bg);
+        --sw-surface: var(--fd-surface);
+        --sw-ink: var(--fd-ink);
+        --sw-accent: var(--fd-marigold);
+      }
+      .swatch[data-theme='dark'] {
+        --sw-bg: #0f130e;
+        --sw-surface: #161b15;
+        --sw-ink: #e9e6d8;
+        --sw-accent: #e6b45c;
+      }
+      .swatch[data-theme='light'] {
+        --sw-bg: #f2efe7;
+        --sw-surface: #fbf9f3;
+        --sw-ink: #1d241d;
+        --sw-accent: #d9a441;
+      }
+      .sw-bg {
+        background: var(--sw-bg);
+      }
+      .sw-surface {
+        background: var(--sw-surface);
+      }
+      .sw-ink {
+        background: var(--sw-ink);
+      }
+      .sw-accent {
+        background: var(--sw-accent);
+      }
+      .theme-name {
+        font-weight: 600;
+      }
+      .check {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+        color: var(--fd-marigold);
+      }
+      .error {
+        margin: 0;
+        color: var(--fd-brick);
+        font-size: 0.88rem;
+      }
+      .signout {
+        align-self: flex-start;
+        color: var(--fd-brick);
+      }
+      @media (max-width: 560px) {
+        .theme-grid {
+          grid-template-columns: 1fr;
+        }
+        .fact {
+          grid-template-columns: 72px 1fr auto;
+        }
+      }
+    `,
+  ],
+})
+export class Settings {
+  private readonly users = inject(UsersApi);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly feedback = inject(Feedback);
+
+  readonly theme = inject(ThemeService);
+  readonly themes = THEMES;
+  readonly user = this.auth.user;
+
+  readonly name = signal(this.auth.user()?.displayName ?? '');
+  readonly savedName = signal(this.auth.user()?.displayName ?? '');
+  readonly savingName = signal(false);
+  readonly showPassword = signal(false);
+  readonly themeError = signal<string | null>(null);
+
+  readonly nameDirty = computed(() => this.name().trim() !== this.savedName());
+  readonly initials = computed(() => {
+    const parts = this.name().trim().split(/\s+/).filter(Boolean);
+    return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('');
+  });
+
+  resetName(): void {
+    this.name.set(this.savedName());
+  }
+
+  async saveName(): Promise<void> {
+    const displayName = this.name().trim();
+    if (!displayName || this.savingName()) {
+      return;
+    }
+    this.savingName.set(true);
+    try {
+      const saved = await firstValueFrom(
+        this.users.update({ displayName }),
+      );
+      this.savedName.set(saved.displayName ?? displayName);
+      this.auth.user.update((u) =>
+        u ? { ...u, displayName: saved.displayName ?? displayName } : u,
+      );
+      this.feedback.notice('Name saved');
+    } catch (err) {
+      this.feedback.notice(
+        err instanceof HttpErrorResponse && err.status === 0
+          ? 'You seem offline. Try again when the connection is back.'
+          : 'The name could not be saved. Try again in a moment.',
+      );
+    } finally {
+      this.savingName.set(false);
+    }
+  }
+
+  async pickTheme(value: Theme): Promise<void> {
+    this.theme.set(value);
+    this.themeError.set(null);
+    try {
+      await firstValueFrom(this.users.update({ theme: value }));
+    } catch (err) {
+      // The choice is local and works offline; the server copy catches up on
+      // the next change or sign-in, so a failure is only noted.
+      this.themeError.set(
+        err instanceof HttpErrorResponse && err.status === 0
+          ? 'Saved on this device. It will sync when you are online.'
+          : 'Saved on this device. The account copy could not be updated.',
+      );
+    }
+  }
+
+  signOut(): void {
+    this.auth.logout();
+    void this.router.navigate(['/login']);
+  }
+}

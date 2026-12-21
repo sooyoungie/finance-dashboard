@@ -10,8 +10,8 @@ import { filter } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../core/auth/auth.service';
-import { PageActions } from '../../core/page-actions';
 import { ThemeService } from '../../core/theme/theme.service';
+import { PageActions } from '../../core/page-actions';
 import { Feedback } from '../../shared/feedback.service';
 
 interface NavItem {
@@ -73,13 +73,15 @@ interface NavGroup {
             <!-- Brand book: the f. stamp is the avatar. The app icon already
                  carries its own pine tile and rounded corners, so it sits on
                  the spine as-is in both themes. -->
-            <img
-              class="avatar"
-              src="brand/app-icon.svg"
-              alt=""
-              width="30"
-              height="30"
-            />
+            <a class="avatar-link" routerLink="/settings" aria-label="Settings">
+              <img
+                class="avatar"
+                src="brand/app-icon.svg"
+                alt=""
+                width="30"
+                height="30"
+              />
+            </a>
             <div class="who-text">
               <strong>{{ user()?.displayName || 'You' }}</strong>
               <small>{{ user()?.email }}</small>
@@ -88,12 +90,10 @@ interface NavGroup {
           <div class="foot-actions">
             <button
               mat-icon-button
-              (click)="theme.toggle()"
-              aria-label="Toggle color theme"
+              routerLink="/settings"
+              aria-label="Settings"
             >
-              <mat-icon>{{
-                theme.theme() === 'dark' ? 'light_mode' : 'dark_mode'
-              }}</mat-icon>
+              <mat-icon>settings</mat-icon>
             </button>
             <button mat-icon-button (click)="auth.logout()" aria-label="Log out">
               <mat-icon>logout</mat-icon>
@@ -119,12 +119,10 @@ interface NavGroup {
           <div class="topbar-actions">
             <button
               mat-icon-button
-              (click)="theme.toggle()"
-              aria-label="Toggle color theme"
+              routerLink="/settings"
+              aria-label="Settings"
             >
-              <mat-icon>{{
-                theme.theme() === 'dark' ? 'light_mode' : 'dark_mode'
-              }}</mat-icon>
+              <mat-icon>settings</mat-icon>
             </button>
             <button mat-icon-button (click)="auth.logout()" aria-label="Log out">
               <mat-icon>logout</mat-icon>
@@ -213,9 +211,9 @@ interface NavGroup {
               }
             </div>
             <div class="sheet-actions">
-              <button type="button" (click)="theme.toggle()">
-                <mat-icon>{{ theme.theme() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
-                {{ theme.theme() === 'dark' ? 'Light theme' : 'Dark theme' }}
+              <button type="button" routerLink="/settings" (click)="closeMore()">
+                <mat-icon>settings</mat-icon>
+                Settings
               </button>
               <button type="button" (click)="closeAndLogout()">
                 <mat-icon>logout</mat-icon>

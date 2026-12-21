@@ -68,6 +68,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/currencies/currencies').then((m) => m.Currencies),
       },
+      {
+        path: 'settings',
+        loadComponent: () =>
+          import('./features/settings/settings').then((m) => m.Settings),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
