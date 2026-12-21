@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { authInterceptor } from '../../core/auth/auth.interceptor';
 import { Settings } from './settings';
 
 describe('Settings', () => {
@@ -18,7 +19,11 @@ describe('Settings', () => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [Settings],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
     TestBed.inject(AuthService).user.set({
@@ -27,7 +32,9 @@ describe('Settings', () => {
       displayName: 'Demo User',
       baseCurrency: 'IDR',
       timezone: 'Asia/Jakarta',
+      avatarUrl: null,
     });
+    TestBed.inject(AuthService).accessToken.set('test-token');
   });
 
   function make() {
@@ -97,7 +104,7 @@ describe('Settings', () => {
     });
   });
 
-  it('uploads a picked photo and shows the returned avatar URL', async () => {
+  it('uploads a picked photo and shows it via a blob object URL', async () => {
     const { component } = make();
     const file = new File(['fake-image-bytes'], 'me.png', { type: 'image/png' });
     const pending = component.onFilePicked({ target: { files: [file], value: '' } } as unknown as Event);
@@ -112,9 +119,35 @@ describe('Settings', () => {
       avatarUrl: '/api/v1/users/me/avatar?v=2026-12-21T10%3A00%3A00.000Z',
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await pending;
-    expect(component.avatarUrl()).toContain('/users/me/avatar?v=');
+    // The page then fetches the bytes itself, since an <img> cannot send
+    // the Bearer header the download route requires.
+    const get = http.expectOne(
+      (r) => r.method === 'GET' && r.url.includes('/users/me/avatar'),
+    );
+    expect(get.request.headers.get('Authorization')).toContain('Bearer ');
+    get.flush(new Blob(['fake-webp-bytes'], { type: 'image/webp' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(component.avatarUrl()).toMatch(/^blob:/);
     expect(component.avatarError()).toBeNull();
+  });
+
+  it('loads an existing avatar on init through the auth interceptor', async () => {
+    TestBed.inject(AuthService).user.update((u) =>
+      u ? { ...u, avatarUrl: '/api/v1/users/me/avatar?v=1' } : u,
+    );
+    const { component } = make();
+    const get = http.expectOne(
+      (r) => r.method === 'GET' && r.url.includes('/users/me/avatar'),
+    );
+    expect(get.request.headers.get('Authorization')).toContain('Bearer ');
+    get.flush(new Blob(['fake-webp-bytes'], { type: 'image/webp' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(component.avatarUrl()).toMatch(/^blob:/);
+  });
+
+  it('falls back to the initial when no avatar exists', () => {
+    const { el } = make();
+    expect(el.querySelector('.avatar')?.textContent?.trim()).toBe('DU');
   });
 
   it('shows a plain error when the photo is rejected', async () => {
@@ -133,7 +166,6 @@ describe('Settings', () => {
 
   it('removes the photo and falls back to the initial', async () => {
     const { component } = make();
-    component.avatarUrl.set('http://localhost/api/v1/users/me/avatar?v=1');
     const pending = component.removePhoto();
     const del = http.expectOne(
       (r) => r.method === 'DELETE' && r.url.includes('/users/me/avatar'),

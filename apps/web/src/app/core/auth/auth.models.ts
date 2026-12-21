@@ -4,6 +4,8 @@ export interface AuthUser {
   displayName: string | null;
   baseCurrency: string;
   timezone: string;
+  /** Relative avatar URL, or null when the initial shows instead. */
+  avatarUrl?: string | null;
 }
 
 export interface AuthResponse {

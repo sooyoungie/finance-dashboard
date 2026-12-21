@@ -44,4 +44,20 @@ export class UsersApi {
   removeAvatar(): Observable<UserSettings> {
     return this.http.delete<UserSettings>(`${this.base}/me/avatar`);
   }
+
+  /**
+   * The avatar bytes as a blob URL for an <img src>. The download route
+   * needs the Bearer header, which an <img> cannot send, so the bytes go
+   * through the auth interceptor first and the URL is a local object URL.
+   */
+  avatarBlobUrl(): Promise<string> {
+    return new Promise((resolve, reject) => {
+      this.http
+        .get(`${this.base}/me/avatar`, { responseType: 'blob' })
+        .subscribe({
+          next: (blob) => resolve(URL.createObjectURL(blob)),
+          error: reject,
+        });
+    });
+  }
 }

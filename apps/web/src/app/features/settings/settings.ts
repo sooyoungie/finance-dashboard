@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -375,7 +375,7 @@ import { Feedback } from '../../shared/feedback.service';
     `,
   ],
 })
-export class Settings {
+export class Settings implements OnInit {
   private readonly users = inject(UsersApi);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -399,6 +399,12 @@ export class Settings {
     const parts = this.name().trim().split(/\s+/).filter(Boolean);
     return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('');
   });
+
+  ngOnInit(): void {
+    // The auth user already knows whether a picture exists; the bytes are
+    // fetched through the auth interceptor into an object URL.
+    void this.loadAvatar(this.user()?.avatarUrl !== null && this.user()?.avatarUrl !== undefined);
+  }
 
   resetName(): void {
     this.name.set(this.savedName());
@@ -443,11 +449,32 @@ export class Settings {
   }
 
   private applyAvatar(saved: { avatarUrl: string | null }): void {
-    // The API path is relative; the client base makes it absolute, and the
-    // version query already in it busts the browser cache.
-    this.avatarUrl.set(
-      saved.avatarUrl ? new URL(saved.avatarUrl, this.users.meUrl()).toString() : null,
-    );
+    void this.loadAvatar(saved.avatarUrl !== null);
+  }
+
+  /** Loads the avatar bytes into an object URL, or falls back to the initial. */
+  private async loadAvatar(hasAvatar: boolean): Promise<void> {
+    if (!hasAvatar) {
+      this.revokeAvatar();
+      this.avatarUrl.set(null);
+      return;
+    }
+    try {
+      const url = await this.users.avatarBlobUrl();
+      this.revokeAvatar();
+      this.avatarUrl.set(url);
+    } catch {
+      // A missing or undeliverable picture degrades to the initial; the
+      // upload and remove actions still work.
+      this.avatarUrl.set(null);
+    }
+  }
+
+  private revokeAvatar(): void {
+    const current = this.avatarUrl();
+    if (current) {
+      URL.revokeObjectURL(current);
+    }
   }
 
   async saveName(): Promise<void> {
