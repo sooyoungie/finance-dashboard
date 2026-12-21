@@ -125,13 +125,14 @@ import { Feedback } from '../../shared/feedback.service';
           <span class="fact-value password">
             {{ showPassword() ? 'Not stored on this device' : '••••••••••' }}</span>
           <button
-            mat-button
+            mat-icon-button
             type="button"
+            class="password-toggle"
             (click)="showPassword.set(!showPassword())"
             [attr.aria-pressed]="showPassword()"
+            [attr.aria-label]="showPassword() ? 'Hide password state' : 'Show password state'"
           >
             <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
-            {{ showPassword() ? 'Hide' : 'Show' }}
           </button>
           <span class="fact-note">
             The real password is checked on the server and never shown. A
@@ -155,15 +156,21 @@ import { Feedback } from '../../shared/feedback.service';
               (click)="pickTheme(t)"
             >
               <span class="swatch" [attr.data-theme]="t" aria-hidden="true">
-                <span class="sw-bg"></span>
-                <span class="sw-surface"></span>
-                <span class="sw-ink"></span>
-                <span class="sw-accent"></span>
+                <span class="sw-bg">
+                  <span class="sw-side"></span>
+                  <span class="sw-main">
+                    <span class="sw-line"></span>
+                    <span class="sw-line short"></span>
+                    <span class="sw-pill"></span>
+                  </span>
+                </span>
               </span>
-              <span class="theme-name">{{
-                t === 'light' ? 'Light' : 'Dark'
-              }}</span>
-              <mat-icon class="check">{{ theme.theme() === t ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              <span class="theme-row">
+                <span class="theme-name">{{
+                  t === 'light' ? 'Light' : 'Dark'
+                }}</span>
+                <mat-icon class="check">{{ theme.theme() === t ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              </span>
             </button>
           }
         </div>
@@ -286,7 +293,7 @@ import { Feedback } from '../../shared/feedback.service';
         border: 1px solid var(--fd-line-strong);
         border-radius: var(--mat-sys-corner-medium);
         background: var(--fd-surface);
-        padding: 12px;
+        padding: 8px;
         cursor: pointer;
         text-align: left;
         display: flex;
@@ -294,23 +301,20 @@ import { Feedback } from '../../shared/feedback.service';
         gap: 8px;
         font: inherit;
         color: inherit;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      .theme-card:hover {
+        border-color: var(--fd-marigold);
       }
       .theme-card.selected {
         border-color: var(--fd-marigold);
-        outline: 2px solid var(--fd-marigold);
-        outline-offset: -1px;
+        box-shadow: 0 0 0 1px var(--fd-marigold);
       }
       .swatch {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        grid-template-rows: 1fr 1fr;
-        gap: 3px;
+        display: block;
         border-radius: 8px;
         overflow: hidden;
-        height: 64px;
-      }
-      .sw-bg {
-        grid-column: 1 / 3;
+        border: 1px solid color-mix(in srgb, var(--fd-line-strong) 60%, transparent);
       }
       .theme-card[data-theme],
       .swatch[data-theme] {
@@ -332,27 +336,55 @@ import { Feedback } from '../../shared/feedback.service';
         --sw-accent: #d9a441;
       }
       .sw-bg {
+        display: flex;
+        height: 72px;
         background: var(--sw-bg);
+        padding: 8px;
+        gap: 6px;
       }
-      .sw-surface {
+      .sw-side {
+        flex: none;
+        width: 18px;
+        border-radius: 4px;
         background: var(--sw-surface);
       }
-      .sw-ink {
-        background: var(--sw-ink);
+      .sw-main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        border-radius: 4px;
+        background: var(--sw-surface);
+        padding: 7px;
       }
-      .sw-accent {
+      .sw-line {
+        height: 5px;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--sw-ink) 35%, transparent);
+      }
+      .sw-line.short {
+        width: 60%;
+      }
+      .sw-pill {
+        margin-top: auto;
+        height: 12px;
+        width: 44px;
+        border-radius: 6px;
         background: var(--sw-accent);
+      }
+      .theme-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 4px 2px;
       }
       .theme-name {
         font-weight: 600;
       }
       .check {
-        position: absolute;
-        top: 10px;
-        right: 10px;
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
+        font-size: 19px;
+        width: 19px;
+        height: 19px;
         color: var(--fd-marigold);
       }
       .error {
@@ -363,6 +395,9 @@ import { Feedback } from '../../shared/feedback.service';
       .signout {
         align-self: flex-start;
         color: var(--fd-brick);
+      }
+      .password-toggle {
+        color: var(--fd-ink-soft);
       }
       @media (max-width: 560px) {
         .theme-grid {

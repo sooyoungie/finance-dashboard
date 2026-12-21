@@ -347,6 +347,13 @@ interface NavGroup {
       .foot-actions .mat-mdc-icon-button {
         color: var(--fd-on-pine-soft);
       }
+      /* The footer buttons sit under 19px nav icons; the Material default
+         (24px) made them look oversized next to the menu. */
+      .foot-actions .mat-mdc-icon-button mat-icon {
+        font-size: 19px;
+        width: 19px;
+        height: 19px;
+      }
 
       /* Main column */
       .main {
@@ -443,6 +450,11 @@ interface NavGroup {
         .topbar-actions {
           display: flex;
           gap: 2px;
+        }
+        .topbar-actions .mat-mdc-icon-button mat-icon {
+          font-size: 19px;
+          width: 19px;
+          height: 19px;
         }
         .content {
           padding: 20px 14px 104px;
