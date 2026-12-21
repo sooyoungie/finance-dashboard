@@ -43,6 +43,18 @@ export class ThemeService {
     this.theme.set(value);
   }
 
+  /**
+   * Applies the account's theme after a pull. The server copy wins, so a
+   * choice on the phone follows the user to the laptop; the pull only runs
+   * for a signed-in user, so an anonymous visitor keeps the local or system
+   * choice.
+   */
+  applyRemote(value: string): void {
+    if (THEMES.includes(value as Theme)) {
+      this.theme.set(value as Theme);
+    }
+  }
+
   toggle(): void {
     this.theme.update((t) => (t === 'dark' ? 'light' : 'dark'));
   }

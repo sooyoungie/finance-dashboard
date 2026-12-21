@@ -81,6 +81,7 @@ model User {
   attachments             Attachment[]
   onboardingState         Json?         @map("onboarding_state")
   onboardingUpdatedAt     DateTime?     @map("onboarding_updated_at")
+  theme                   String        @default("light")
 
   @@map("users")
 }

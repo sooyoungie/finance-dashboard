@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { OnboardingSync } from './core/onboarding-sync';
+import { ThemeSync } from './core/theme-sync';
 
 @Component({
   selector: 'app-root',
@@ -127,6 +128,8 @@ export class App {
   // Instantiated here so the sync lives as long as the app itself: it pulls
   // on session restore and pushes every onboarding change, with no UI.
   private readonly onboardingSync = inject(OnboardingSync);
+  // Same lifetime rule: applies the account theme on sign-in and restore.
+  private readonly themeSync = inject(ThemeSync);
 
   /**
    * The app is served from `/`, and `<base href="/">` makes a bare `#main`
