@@ -1,3 +1,5 @@
+import type { AccountType } from '../core/api/api.models';
+
 export interface AccountBrand {
   key: string;
   name: string;
@@ -5,12 +7,13 @@ export interface AccountBrand {
   color: string;
   logo: string;
   aliases: string[];
-  type: 'bank' | 'ewallet';
+  type: AccountType;
 }
 
 /**
- * Indonesian banks and digital wallets people actually keep money in. Logos
- * are bundled in `public/logos`, same approach as the subscription brands.
+ * Indonesian banks and digital wallets people actually keep money in, plus
+ * the card networks and cash. Logos are bundled in `public/logos`, same
+ * approach as the subscription brands.
  */
 export const ACCOUNT_BRANDS: AccountBrand[] = [
   {
@@ -147,6 +150,51 @@ export const ACCOUNT_BRANDS: AccountBrand[] = [
     logo: '/logos/linkaja.svg',
     aliases: ['linkaja', 'link aja'],
     type: 'ewallet',
+  },
+  {
+    key: 'visa',
+    name: 'Visa',
+    short: 'Visa',
+    color: '#1a1f71',
+    logo: '/logos/visa.svg',
+    aliases: ['visa'],
+    type: 'credit_card',
+  },
+  {
+    key: 'mastercard',
+    name: 'Mastercard',
+    short: 'Mastercard',
+    color: '#eb001b',
+    logo: '/logos/mastercard.svg',
+    aliases: ['mastercard', 'master card'],
+    type: 'credit_card',
+  },
+  {
+    key: 'jcb',
+    name: 'JCB',
+    short: 'JCB',
+    color: '#0b4ea2',
+    logo: '/logos/jcb.svg',
+    aliases: ['jcb'],
+    type: 'credit_card',
+  },
+  {
+    key: 'americanexpress',
+    name: 'American Express',
+    short: 'Amex',
+    color: '#2e77bc',
+    logo: '/logos/americanexpress.svg',
+    aliases: ['american express', 'amex', 'americanexpress'],
+    type: 'credit_card',
+  },
+  {
+    key: 'cash',
+    name: 'Cash',
+    short: 'Cash',
+    color: '#2e7d32',
+    logo: '/logos/cash.svg',
+    aliases: ['cash', 'tunai', 'uang'],
+    type: 'cash',
   },
 ];
 

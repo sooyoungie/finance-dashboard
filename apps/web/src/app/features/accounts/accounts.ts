@@ -456,6 +456,7 @@ export class Accounts implements OnDestroy {
 
   pick(brand: AccountBrand): void {
     this.form.logoKey = brand.key;
+    this.form.type = brand.type;
     if (!this.form.name.trim()) {
       this.form.name = brand.name;
     }
@@ -469,6 +470,7 @@ export class Accounts implements OnDestroy {
     const brand = accountBrand(name);
     if (brand && !this.form.logoKey) {
       this.form.logoKey = brand.key;
+      this.form.type = brand.type;
     }
   }
 
