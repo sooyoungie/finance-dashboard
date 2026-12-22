@@ -91,7 +91,7 @@ import { FirstHint } from '../../shared/first-hint';
       @if (formOpen() && !noAccounts()) {
       <mat-card>
         <mat-card-header>
-          <mat-card-title>@if (editingId()) {Edit transaction} @else {Quick add}</mat-card-title>
+          <mat-card-title>@if (editingId()) {Edit transaction} @else {Add transaction}</mat-card-title>
         </mat-card-header>
         <mat-card-content>
           <fd-type-toggle
@@ -185,83 +185,6 @@ import { FirstHint } from '../../shared/first-hint';
           <mat-card-title>History</mat-card-title>
         </mat-card-header>
         <mat-card-content>
-          <!-- One line, one entry: the everyday case is "coffee, 25k, today".
-               The full form (note, date, transfer target) is the page-head
-               action, so the ledger is not pushed down by paperwork.
-               Hidden while the full form is open: two live submit buttons
-               writing the same form state is a way to save the wrong thing. -->
-          @if (!formOpen() && !noAccounts()) {
-          <form class="cmd" (ngSubmit)="quickAdd()">
-            <div class="cmd-seg" role="group" aria-label="Kind of transaction">
-              <button
-                type="button"
-                [class.on]="form.type === 'expense'"
-                (click)="setType('expense')"
-              >Expense</button>
-              <button
-                type="button"
-                [class.on]="form.type === 'income'"
-                (click)="setType('income')"
-              >Income</button>
-              <button
-                type="button"
-                [class.on]="form.type === 'transfer'"
-                (click)="setType('transfer')"
-              >Transfer</button>
-            </div>
-
-            <p class="toggle-helper cmd-helper">
-              Expense = money out. Income = money in. Transfer = moving between
-              your own accounts.
-            </p>
-
-            <label class="sr-only" for="cmd-amount">Amount in rupiah</label>
-            <input
-              id="cmd-amount"
-              class="cmd-amount"
-              name="cmdAmount"
-              fdMoney
-              inputmode="numeric"
-              min="1"
-              placeholder="Amount"
-              [(ngModel)]="form.amount"
-            />
-
-            @if (form.type === 'transfer') {
-              <label class="sr-only" for="cmd-to">Destination account</label>
-              <select id="cmd-to" name="cmdTo" class="cmd-pick" [(ngModel)]="form.toAccountId">
-                <option value="">To account</option>
-                @for (account of accounts(); track account.id) {
-                  <option [value]="account.id">{{ account.name }}</option>
-                }
-              </select>
-            } @else {
-              <label class="sr-only" for="cmd-cat">Category</label>
-              <select id="cmd-cat" name="cmdCat" class="cmd-pick" [(ngModel)]="form.categoryId">
-                @for (category of selectableCategories(); track category.id) {
-                  <option [value]="category.id">{{ category.name }}</option>
-                }
-              </select>
-            }
-
-            <label class="sr-only" for="cmd-acc">{{ form.type === 'transfer' ? 'From account' : 'Account' }}</label>
-            <select id="cmd-acc" name="cmdAcc" class="cmd-pick" [(ngModel)]="form.accountId">
-              @for (account of accounts(); track account.id) {
-                <option [value]="account.id">{{ account.name }}</option>
-              }
-            </select>
-
-            <button
-              mat-flat-button
-              type="submit"
-              class="cmd-add"
-              [disabled]="busy() || !canSave()"
-            >
-              <mat-icon>add</mat-icon>
-              Add
-            </button>
-          </form>
-          }
           @if (!formOpen() && error()) {
             <p class="error" role="alert">{{ error() }}</p>
           }
@@ -543,10 +466,6 @@ import { FirstHint } from '../../shared/first-hint';
         font-size: 0.8rem;
         color: var(--fd-ink-soft);
       }
-      .cmd-helper {
-        flex-basis: 100%;
-        margin: 0;
-      }
       .row,
       .filters {
         display: flex;
@@ -560,72 +479,6 @@ import { FirstHint } from '../../shared/first-hint';
       }
       .row .amount {
         flex: 0 1 160px;
-      }
-      // ---------------------------------------------------------------------
-      // Command bar: the everyday entry is one line, not a 250px form card.
-      // ---------------------------------------------------------------------
-      .cmd {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-        margin: 0 0 1rem;
-        padding: 0.5rem;
-        border: 1px solid var(--mat-sys-outline-variant);
-        border-radius: 12px;
-        background: var(--fd-surface);
-      }
-      .cmd-seg {
-        display: inline-flex;
-        padding: 2px;
-        border-radius: 9px;
-        background: var(--fd-surface-2);
-      }
-      .cmd-seg button {
-        padding: 0.42rem 0.7rem;
-        border: 0;
-        border-radius: 7px;
-        background: transparent;
-        color: var(--fd-ink-soft);
-        font: inherit;
-        font-size: 0.84rem;
-        font-weight: 500;
-        cursor: pointer;
-      }
-      .cmd-seg button.on {
-        background: var(--fd-surface);
-        color: var(--fd-ink);
-        font-weight: 600;
-        /* Brand book: flat controls, no drop shadow on the active chip. */
-        box-shadow: none;
-      }
-      .cmd-amount,
-      .cmd-pick {
-        height: 40px;
-        padding: 0 0.6rem;
-        border: 1px solid var(--mat-sys-outline-variant);
-        border-radius: 9px;
-        background: var(--fd-surface);
-        color: var(--fd-ink);
-        font: inherit;
-      }
-      .cmd-amount {
-        flex: 1 1 120px;
-        min-width: 0;
-        font-variant-numeric: tabular-nums;
-      }
-      .cmd-pick {
-        flex: 0 1 150px;
-        min-width: 0;
-      }
-      .cmd-amount:focus,
-      .cmd-pick:focus {
-        outline: 2px solid var(--fd-ring, var(--fd-pine));
-        outline-offset: 1px;
-      }
-      .cmd-add {
-        flex: 0 0 auto;
-        height: 40px;
       }
       .form-actions {
         display: flex;
@@ -860,44 +713,6 @@ import { FirstHint } from '../../shared/first-hint';
         font-size: 0.82rem;
       }
       @media (max-width: 640px) {
-        /* One control per line: at 375px a select sharing a row with the Add
-           button has room for about six characters, which turns
-           "Entertainment" into "Enter...". */
-        .cmd {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) auto;
-          gap: 0.4rem;
-        }
-        .cmd-seg {
-          grid-column: 1 / -1;
-        }
-        .cmd-seg button {
-          flex: 1 1 0;
-          height: 40px;
-          font-size: 0.9rem;
-        }
-        .cmd-amount {
-          grid-column: 1 / -1;
-          height: 48px;
-          font-size: 16px;
-        }
-        #cmd-cat,
-        #cmd-to {
-          grid-column: 1 / -1;
-        }
-        .cmd-pick {
-          width: 100%;
-          height: 44px;
-          font-size: 16px;
-          /* A native select reserves room for its arrow; trimming the left
-             padding buys two more characters before a name truncates. */
-          padding: 0 0.35rem;
-          text-overflow: ellipsis;
-        }
-        .cmd-add {
-          grid-column: 2;
-          height: 44px;
-        }
         .row,
         .filters {
           display: grid;
@@ -1296,23 +1111,6 @@ export class Transactions implements OnDestroy {
     this.page.set(1);
     this.syncUrl();
     this.load();
-  }
-
-  /**
-   * The command bar saves through the same path as the full form, then puts
-   * the cursor back in the amount so a second entry costs no click. The
-   * category and account keep their values: repeating "lunch, 25k" is the
-   * common case.
-   */
-  quickAdd(): void {
-    if (!this.form.amount || this.busy() || this.noAccounts()) {
-      return;
-    }
-    this.create();
-    setTimeout(() => {
-      const el = document.getElementById('cmd-amount') as HTMLInputElement | null;
-      el?.focus();
-    }, 400);
   }
 
   create(): void {
