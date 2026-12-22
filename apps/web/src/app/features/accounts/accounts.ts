@@ -1,12 +1,11 @@
-import { Component, effect, inject, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatMenuModule } from '@angular/material/menu';
 import { AccountsApi } from '../../core/api/accounts.api';
 import { Account, AccountType } from '../../core/api/api.models';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
@@ -29,10 +28,9 @@ import {
     FormsModule,
     MatButtonModule,
     MatCardModule,
-    MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatSelectModule,
+    MatMenuModule,
     CurrencyMinorPipe,
     MoneyInput,
     PageState,
@@ -46,84 +44,108 @@ import {
         </fd-first-hint>
       }
       @if (formOpen()) {
-      <mat-card>
-        <mat-card-header>
-          <mat-card-title>Add account</mat-card-title>
-          <mat-card-subtitle>Name it first, then pick a logo if you want one</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content>
-          <form class="row" (ngSubmit)="create()">
-            <mat-form-field appearance="outline">
-              <mat-label>Name</mat-label>
-              <input matInput name="name" [(ngModel)]="form.name" (ngModelChange)="onNameChange($event)" required />
-            </mat-form-field>
+      <section class="form-card" aria-labelledby="add-account-title">
+        <h2 id="add-account-title">Add account</h2>
+        <p class="form-lead">Start with a logo. The name and type fill in; change anything after.</p>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Type</mat-label>
-              <mat-select name="type" [(ngModel)]="form.type">
-                @for (type of types; track type) {
-                  <mat-option [value]="type">{{ label(type) }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
+        <div class="search">
+          <mat-icon aria-hidden="true">search</mat-icon>
+          <input
+            type="search"
+            placeholder="Search bank or wallet"
+            aria-label="Search bank or wallet"
+            [ngModel]="brandQuery()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="searchBrands($event)"
+          />
+        </div>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Opening balance (IDR)</mat-label>
-              <input
-                matInput
-                name="opening"
-                fdMoney
-                inputmode="numeric"
-                [(ngModel)]="form.opening"
-              />
-            </mat-form-field>
-
-            <!-- The logo is optional and comes after the name: sixteen images
-                 before a single text field made a one-line task look long. -->
-            <div class="logo-picker">
-              @for (brand of brands; track brand.key) {
+        @for (group of brandGroups(); track group.type) {
+          @if (group.brands.length) {
+            <h3 class="group-label">{{ group.label }}</h3>
+            <div class="brand-grid">
+              @for (brand of group.brands; track brand.key) {
                 <button
                   type="button"
-                  class="pick"
-                  [class.selected]="form.logoKey === brand.key"
-                  [style.--brand]="brand.color"
+                  class="brand"
+                  [attr.aria-pressed]="form.logoKey === brand.key"
                   (click)="pick(brand)"
-                  [attr.aria-label]="'Use ' + brand.name + ' logo'"
                 >
-                  <span class="pick-logo"><img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" /></span>
-                  <span class="pick-name">{{ brand.short }}</span>
+                  <span class="brand-logo"><img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" /></span>
+                  <span class="brand-name">{{ brand.short }}</span>
+                  @if (form.logoKey === brand.key) {
+                    <span class="tick" aria-hidden="true">✓</span>
+                  }
                 </button>
               }
-              <button
-                type="button"
-                class="pick"
-                [class.selected]="form.logoKey === ''"
-                (click)="clearPick()"
-                aria-label="No logo"
-              >
-                <span class="pick-logo no-logo"><mat-icon>block</mat-icon></span>
-                <span class="pick-name">None</span>
-              </button>
             </div>
-
-            <div class="form-actions">
-              <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="formOpen.set(false)">
-                Cancel
-              </button>
-              <button mat-flat-button type="submit" [disabled]="!form.name || busy()">
-                <mat-icon>add</mat-icon>
-                Add
-              </button>
-            </div>
-          </form>
-          @if (error()) {
-            <p class="error">{{ error() }}</p>
           }
-        </mat-card-content>
-      </mat-card>
+        }
+
+        @if (pickedBrand(); as brand) {
+          <p class="recog" role="status">
+            <span class="dot" aria-hidden="true"></span>
+            {{ brand.name }} recognised: name and type filled in.
+          </p>
+        }
+
+        <form class="fields" (ngSubmit)="create()">
+          <div class="field">
+            <label for="acc-name">Name</label>
+            <input id="acc-name" name="name" [(ngModel)]="form.name" (ngModelChange)="onNameChange($event)" required />
+          </div>
+
+          <div class="field">
+            <label>Type</label>
+            <div class="seg" role="group" aria-label="Account type">
+              @for (type of types; track type) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="form.type === type"
+                  (click)="form.type = type"
+                >
+                  {{ label(type) }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="field">
+            <label for="acc-opening">Opening balance (IDR)</label>
+            <input
+              id="acc-opening"
+              name="opening"
+              fdMoney
+              inputmode="numeric"
+              [(ngModel)]="form.opening"
+            />
+          </div>
+
+          @if (error()) {
+            <p class="error" role="alert">{{ error() }}</p>
+          }
+
+          <div class="save-row">
+            <button mat-flat-button type="submit" [disabled]="!form.name.trim() || busy()">
+              Save account
+            </button>
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="closeForm()">
+              Cancel
+            </button>
+            <span class="hint">Cash and investment live under "Other": name and type, no logo needed.</span>
+          </div>
+        </form>
+      </section>
       }
 
-      <div class="grid">
+      <div class="total-band">
+        <div>
+          <span class="t-label">Total balance</span>
+          <strong class="t-value" [class.neg]="total() < 0">{{ total() | currencyMinor: currency() }}</strong>
+        </div>
+        <span class="t-count">{{ accounts().length }} {{ accounts().length === 1 ? 'account' : 'accounts' }}</span>
+      </div>
+
+      <div class="cards">
         @if (viewState(); as state) {
           <mat-card>
             <mat-card-content>
@@ -140,50 +162,53 @@ import {
           </mat-card>
         } @else {
         @for (account of accounts(); track account.id) {
-          <mat-card>
-            <mat-card-content>
-              <div class="head">
-                <span
-                  class="acc-logo"
-                  [style.--brand]="brandOf(account)?.color || 'var(--fd-line-strong)'"
-                >
-                  @if (brandOf(account); as brand) {
-                    <img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" />
-                  } @else {
-                    {{ initials(account.name) }}
-                  }
-                </span>
-                <div>
-                  <span class="type">{{ label(account.type) }}</span>
-                  <h3>{{ account.name }}</h3>
-                </div>
-                <button
-                  mat-icon-button
-                  aria-label="Delete account"
-                  (click)="remove(account)"
-                >
-                  <mat-icon>delete_outline</mat-icon>
-                </button>
-              </div>
-              <strong
-                class="balance"
-                [class.negative]="balance(account) < 0"
-                >{{ account.balanceMinor | currencyMinor: account.currency }}</strong
-              >
-              <span class="opening"
-                >Opening
-                {{ account.openingBalanceMinor | currencyMinor: account.currency }}</span
-              >
-            </mat-card-content>
-          </mat-card>
+          <article class="acc">
+            <span
+              class="acc-logo"
+              [style.--brand]="brandOf(account)?.color || 'var(--fd-line-strong)'"
+            >
+              @if (brandOf(account); as brand) {
+                <img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" />
+              } @else {
+                {{ initials(account.name) }}
+              }
+            </span>
+            <div class="acc-name">
+              <span class="acc-name-text">{{ account.name }}</span>
+              <span class="pill" [class.credit]="account.type === 'credit_card'">{{ label(account.type) }}</span>
+            </div>
+            <strong
+              class="bal"
+              [class.neg]="balance(account) < 0"
+              >{{ balance(account) > 0 ? '+' : '' }}{{ account.balanceMinor | currencyMinor: account.currency }}</strong
+            >
+            <div class="meta">
+              <span>Opening {{ account.openingBalanceMinor | currencyMinor: account.currency }}</span>
+              <span>{{ account.currency }}</span>
+            </div>
+            <button
+              mat-icon-button
+              class="kebab"
+              aria-label="Account actions"
+              [matMenuTriggerFor]="accMenu"
+            >
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #accMenu="matMenu">
+              <button mat-menu-item (click)="remove(account)">
+                <mat-icon>delete_outline</mat-icon>
+                <span>Delete account</span>
+              </button>
+            </mat-menu>
+          </article>
         } @empty {
-          <mat-card>
-            <mat-card-content>
-              <p>No accounts yet. Add your first one above.</p>
-            </mat-card-content>
-          </mat-card>
+          <p class="empty">No accounts yet. Add your first one below.</p>
         }
         }
+        <button class="acc add-dashed" type="button" (click)="openForm()">
+          <span class="plus" aria-hidden="true">+</span>
+          <span class="add-copy"><b>Add an account</b><small>Bank, wallet, card or cash</small></span>
+        </button>
       </div>
     </div>
   `,
@@ -194,186 +219,414 @@ import {
         flex-direction: column;
         gap: 1rem;
       }
-      .row {
+      /* ---------- List: a ledger, not a wall of cards ---------- */
+      .total-band {
         display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        align-items: flex-start;
-      }
-      .row mat-form-field {
-        flex: 1 1 180px;
-      }
-      .form-actions {
-        display: flex;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 0.5rem;
-        margin-left: auto;
-      }
-      .form-actions .mat-mdc-button-base {
-        height: 56px;
-      }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-        gap: 1rem;
-      }
-      .head {
-        display: flex;
+        align-items: baseline;
         justify-content: space-between;
-        align-items: flex-start;
+        gap: 12px;
+        padding: 16px 18px;
+        border-radius: 16px;
+        background: var(--fd-pine, #17382a);
+        color: var(--fd-on-pine, #f4f0e3);
       }
-      .head h3 {
-        margin: 0.15rem 0 0.75rem;
+      .t-label {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--fd-on-pine-soft, #b9c8b9);
       }
-      .type {
+      .t-value {
+        font-family: var(--fd-font-display, inherit);
+        font-size: 1.5rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .t-value.neg {
+        color: #f0b7a8;
+      }
+      .t-count {
         font-size: 0.78rem;
+        color: var(--fd-on-pine-soft, #b9c8b9);
+      }
+      .cards {
+        display: grid;
+        gap: 10px;
+      }
+      .acc {
+        position: relative;
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        gap: 4px 14px;
+        align-items: center;
+        padding: 14px 16px;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 16px;
+        background: var(--mat-sys-surface);
+      }
+      .acc:hover {
+        border-color: var(--mat-sys-outline);
+      }
+      .acc-logo {
+        display: grid;
+        grid-row: 1 / span 2;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 12px;
+        /* A paper tile behind a brand mark. Several provider logos are drawn
+           in black, so this stays light in both themes on purpose. */
+        background: #f4f1e8;
+        color: var(--brand, var(--mat-sys-on-surface-variant));
+        font-family: var(--fd-font-display, inherit);
+        font-size: 0.8rem;
+        font-weight: 700;
+      }
+      .acc-logo img {
+        width: 26px;
+        height: 26px;
+        object-fit: contain;
+      }
+      .acc-name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-weight: 600;
+        font-size: 0.98rem;
+      }
+      .acc-name-text {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .pill {
+        flex: none;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.62rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .pill.credit {
+        background: color-mix(in srgb, var(--fd-brick, #a6432f) 14%, transparent);
+        color: var(--fd-brick, #a6432f);
+      }
+      .bal {
+        grid-column: 2;
+        font-family: var(--fd-font-display, inherit);
+        font-size: 1.15rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .bal.neg {
+        color: var(--fd-brick, #a6432f);
+      }
+      .meta {
+        display: grid;
+        grid-column: 3;
+        grid-row: 1 / span 2;
+        gap: 2px;
+        justify-items: end;
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.75rem;
+        text-align: right;
+      }
+      .meta span:first-child {
+        font-variant-numeric: tabular-nums;
+      }
+      .kebab {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        display: none;
+        width: 28px;
+        height: 28px;
         color: var(--mat-sys-on-surface-variant);
       }
-      .balance {
+      .acc:hover .kebab,
+      .acc:focus-within .kebab {
+        display: inline-flex;
+      }
+      .empty {
+        margin: 0;
+        padding: 18px 16px;
+        color: var(--mat-sys-on-surface-variant);
+      }
+      .add-dashed {
+        grid-template-columns: 44px 1fr;
+        justify-items: start;
+        padding: 14px 16px;
+        border: 1.5px dashed var(--mat-sys-outline);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        width: 100%;
+      }
+      .add-dashed:hover {
+        border-color: var(--mat-sys-outline);
+      }
+      .add-dashed .plus {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+        color: var(--fd-pine, #17382a);
+        font-size: 1.3rem;
+      }
+      .add-copy b {
         display: block;
-        font-size: 1.35rem;
+        font-weight: 600;
       }
-      .balance.negative {
-        color: var(--fd-brick);
-      }
-      .opening {
-        font-size: 0.8rem;
+      .add-copy small {
         color: var(--mat-sys-on-surface-variant);
       }
       .error {
         color: var(--mat-sys-error);
         margin: 0.5rem 0 0;
       }
-      .logo-picker {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-        gap: 0.5rem;
-        flex: 1 1 100%;
-        margin-bottom: 0.75rem;
+
+      /* ---------- Form: logo first ---------- */
+      .form-card {
+        padding: 18px;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 16px;
+        background: var(--mat-sys-surface);
       }
-      .pick {
+      .form-card h2 {
+        margin: 0;
+        font-family: var(--fd-font-display, inherit);
+        font-size: 1.02rem;
+      }
+      .form-lead {
+        margin: 4px 0 14px;
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.84rem;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 12px;
+        margin-bottom: 12px;
+        border: 1px solid var(--mat-sys-outline);
+        border-radius: 10px;
+        background: var(--mat-sys-surface);
+        color: var(--mat-sys-on-surface-variant);
+      }
+      .search input {
+        flex: 1;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: inherit;
+        font: 400 0.95rem inherit;
+      }
+      .group-label {
+        margin: 12px 0 6px;
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .brand-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+        gap: 8px;
+      }
+      .brand {
+        position: relative;
         display: grid;
         justify-items: center;
-        gap: 4px;
-        padding: 8px 4px 6px;
+        gap: 6px;
+        padding: 10px 4px 8px;
         border: 1px solid var(--mat-sys-outline-variant);
-        border-radius: 10px;
-        background: transparent;
+        border-radius: 12px;
+        background: var(--mat-sys-surface);
         color: var(--mat-sys-on-surface-variant);
-        font: inherit;
+        font: 500 0.66rem inherit;
         cursor: pointer;
       }
-      .pick:hover {
+      .brand:hover {
         border-color: var(--mat-sys-outline);
       }
-      .pick.selected {
-        border-color: var(--brand, var(--mat-sys-primary));
-        background: color-mix(in srgb, var(--brand, var(--mat-sys-primary)) 8%, transparent);
+      .brand[aria-pressed='true'] {
+        border-color: var(--fd-marigold, #d9a441);
+        box-shadow: inset 0 0 0 1px var(--fd-marigold, #d9a441);
+        color: var(--mat-sys-on-surface);
       }
-      .pick-logo {
+      .brand-logo {
         display: grid;
         place-items: center;
-        width: 34px;
-        height: 34px;
-        border-radius: 9px;
-        /* A paper tile behind a brand mark. Several provider logos are drawn
-           in black, so this stays light in both themes on purpose. */
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
         background: #f4f1e8;
       }
-      .pick-logo img {
+      .brand[aria-pressed='true'] .brand-logo {
+        outline: 2px solid var(--fd-marigold, #d9a441);
+        outline-offset: 1px;
+      }
+      .brand-logo img {
         width: 24px;
         height: 24px;
         object-fit: contain;
       }
-      .pick-logo.no-logo {
-        color: var(--mat-sys-on-surface-variant);
-      }
-      .pick-name {
+      .brand-name {
         max-width: 100%;
-        font-size: 0.62rem;
-        font-weight: 500;
-        white-space: nowrap;
         overflow: hidden;
+        white-space: nowrap;
         text-overflow: ellipsis;
       }
-      .acc-logo {
-        display: grid;
-        flex: none;
-        place-items: center;
-        width: 44px;
-        height: 44px;
-        border: 1px solid var(--mat-sys-outline-variant);
-        border-radius: 12px;
-        background: #f4f1e8;
-        color: var(--brand, var(--mat-sys-on-surface-variant));
-        font-family: var(--fd-font-display, inherit);
-        font-size: 0.82rem;
+      .tick {
+        color: var(--fd-pine, #17382a);
         font-weight: 700;
+        font-size: 0.7rem;
       }
-      .acc-logo img {
-        width: 28px;
-        height: 28px;
-        object-fit: contain;
+      .recog {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 14px 0 0;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--fd-good, #2f6b46) 10%, transparent);
+        color: var(--fd-good, #2f6b46);
+        font-size: 0.84rem;
+        font-weight: 500;
       }
-      .head > div {
-        min-width: 0;
+      .recog .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 99px;
+        background: var(--fd-good, #2f6b46);
+      }
+      .fields {
+        display: grid;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .field {
+        display: grid;
+        gap: 6px;
+      }
+      .field label {
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+      .field input {
+        height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--mat-sys-outline);
+        border-radius: 10px;
+        background: var(--mat-sys-surface);
+        color: inherit;
+        font: 400 0.95rem inherit;
+      }
+      /* Same segmented control as the transaction type toggle: a pill track
+         hugging its chips, not a bar stretched to the card edge. */
+      .seg {
+        display: inline-flex;
+        justify-self: start;
+        max-width: 100%;
+        gap: 2px;
+        padding: 3px;
+        border: 1px solid var(--fd-line, var(--mat-sys-outline-variant));
+        border-radius: 999px;
+        background: var(--fd-surface-2, color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent));
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .seg::-webkit-scrollbar {
+        display: none;
+      }
+      .seg button {
+        flex: none;
+        padding: 7px 16px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--fd-ink-soft, var(--mat-sys-on-surface-variant));
+        font: 600 0.85rem inherit;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--mat-sys-primary);
+        color: var(--mat-sys-on-primary);
+        box-shadow: none;
+      }
+      .seg button:focus-visible {
+        outline: 2px solid var(--fd-marigold, #d9a441);
+        outline-offset: 1px;
       }
       @media (max-width: 640px) {
-        .row {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          gap: 0.6rem;
-        }
-        .row mat-form-field {
-          flex: initial;
+        .seg {
+          display: flex;
           width: 100%;
         }
-        .row .form-actions {
-          width: 100%;
-        }
-        .row .form-actions .mat-mdc-button-base {
+        .seg button {
           flex: 1 1 0;
-          width: 100%;
-          height: 48px;
+          padding: 10px 8px;
+          font-size: 0.8rem;
         }
-        .grid {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 0.75rem;
-        }
-        .head {
-          align-items: flex-start;
-        }
-        .head .mat-mdc-icon-button {
-          width: 38px;
-          height: 38px;
-          min-width: 38px;
-          min-height: 38px;
-          margin: -4px -6px 0 0;
-        }
-        .balance {
-          font-size: 1.5rem;
-          font-family: var(--fd-font-display);
-          font-variant-numeric: tabular-nums;
-          overflow-wrap: anywhere;
-        }
-        .logo-picker {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 6px;
-        }
-        .pick {
-          padding: 7px 2px 5px;
-        }
-        .pick-logo {
-          width: 30px;
-          height: 30px;
-        }
-        .pick-name {
-          font-size: 0.56rem;
+      }
+      .save-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 16px;
+      }
+      .save-row .hint {
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.78rem;
+      }
+      @media (max-width: 640px) {
+        .acc {
+          grid-template-columns: 40px minmax(0, 1fr);
+          padding: 12px 14px;
         }
         .acc-logo {
           width: 40px;
           height: 40px;
+        }
+        .meta {
+          grid-column: 2;
+          grid-row: auto;
+          grid-auto-flow: column;
+          gap: 10px;
+          justify-items: start;
+          padding-top: 2px;
+          text-align: left;
+        }
+        .bal {
+          grid-column: 2;
+        }
+        /* No hover on a phone: the menu is the only way in, so it stays out. */
+        .kebab {
+          display: inline-flex;
+          top: 8px;
+          right: 8px;
+        }
+        .brand-grid {
+          grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+          gap: 6px;
+        }
+        .t-value {
+          font-size: 1.3rem;
         }
       }
     `,
@@ -393,7 +646,7 @@ export class Accounts implements OnDestroy {
   readonly error = signal<string | null>(null);
   readonly loading = signal(true);
   readonly loadError = signal(false);
-  readonly brands = ACCOUNT_BRANDS;
+  readonly brandQuery = signal('');
 
   readonly types: AccountType[] = [
     'bank',
@@ -403,7 +656,30 @@ export class Accounts implements OnDestroy {
     'investment',
   ];
 
+  /** The picker groups by type in the order a person thinks: bank, wallet... */
+  readonly brandGroups = computed(() => {
+    const query = this.brandQuery().trim().toLowerCase();
+    const matches = query
+      ? ACCOUNT_BRANDS.filter(
+          (brand) =>
+            brand.name.toLowerCase().includes(query) ||
+            brand.aliases.some((alias) => alias.includes(query)),
+        )
+      : ACCOUNT_BRANDS;
+    return [
+      { type: 'bank', label: 'Banks', brands: matches.filter((b) => b.type === 'bank') },
+      { type: 'ewallet', label: 'E-wallets', brands: matches.filter((b) => b.type === 'ewallet') },
+      { type: 'credit_card', label: 'Cards', brands: matches.filter((b) => b.type === 'credit_card') },
+      { type: 'cash', label: 'Cash', brands: matches.filter((b) => b.type === 'cash') },
+    ];
+  });
+
   form = { name: '', type: 'bank' as AccountType, logoKey: '' as string, opening: 0 };
+
+  /** Re-read on every pass: the form object is plain, so a computed would memoize. */
+  pickedBrand(): AccountBrand | null {
+    return ACCOUNT_BRANDS.find((b) => b.key === this.form.logoKey) ?? null;
+  }
 
   constructor() {
     this.load();
@@ -440,6 +716,14 @@ export class Accounts implements OnDestroy {
     return type.replace('_', ' ');
   }
 
+  currency(): string {
+    return this.accounts()[0]?.currency ?? 'IDR';
+  }
+
+  total(): number {
+    return this.accounts().reduce((sum, account) => sum + this.balance(account), 0);
+  }
+
   balance(account: Account): number {
     return Number(account.balanceMinor);
   }
@@ -454,16 +738,22 @@ export class Accounts implements OnDestroy {
     return accountInitials(name);
   }
 
+  searchBrands(query: string): void {
+    this.brandQuery.set(query);
+  }
+
+  openForm(): void {
+    this.formOpen.set(true);
+  }
+
+  closeForm(): void {
+    this.formOpen.set(false);
+  }
+
   pick(brand: AccountBrand): void {
     this.form.logoKey = brand.key;
     this.form.type = brand.type;
-    if (!this.form.name.trim()) {
-      this.form.name = brand.name;
-    }
-  }
-
-  clearPick(): void {
-    this.form.logoKey = '';
+    this.form.name = brand.name;
   }
 
   onNameChange(name: string): void {
