@@ -446,6 +446,11 @@ interface NavGroup {
         }
         .topbar .brand img {
           height: 31px;
+          /* The wordmark's glyphs fill the top 77% of its viewBox, so the
+             image box centres ~3px above the icon buttons. Shift the image
+             down to put the glyph centre on the icon centre. */
+          margin-top: 6px;
+          margin-bottom: -3px;
         }
         .topbar-actions {
           display: flex;

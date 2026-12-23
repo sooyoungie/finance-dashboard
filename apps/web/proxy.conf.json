@@ -1,0 +1,7 @@
+{
+  "/api/v1": {
+    "target": "https://finance-dashboard-api-zeta.vercel.app",
+    "secure": true,
+    "changeOrigin": true
+  }
+}

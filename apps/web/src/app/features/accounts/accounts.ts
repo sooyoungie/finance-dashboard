@@ -73,14 +73,26 @@ import {
                 >
                   <span class="brand-logo"><img [src]="brand.logo" [alt]="brand.name + ' logo'" loading="lazy" /></span>
                   <span class="brand-name">{{ brand.short }}</span>
-                  @if (form.logoKey === brand.key) {
-                    <span class="tick" aria-hidden="true">✓</span>
-                  }
                 </button>
               }
             </div>
           }
         }
+
+        <div class="other-row">
+          <button
+            type="button"
+            class="brand other"
+            [attr.aria-pressed]="!form.logoKey"
+            (click)="pickOther()"
+          >
+            <span class="brand-logo other-logo" aria-hidden="true">
+              <mat-icon>add</mat-icon>
+            </span>
+            <span class="brand-name">Other</span>
+          </button>
+          <p class="other-copy">Cash, investment, or a bank we do not list: you type the name and pick the type.</p>
+        </div>
 
         @if (pickedBrand(); as brand) {
           <p class="recog" role="status">
@@ -92,7 +104,14 @@ import {
         <form class="fields" (ngSubmit)="create()">
           <div class="field">
             <label for="acc-name">Name</label>
-            <input id="acc-name" name="name" [(ngModel)]="form.name" (ngModelChange)="onNameChange($event)" required />
+            <input
+              id="acc-name"
+              name="name"
+              [(ngModel)]="form.name"
+              (ngModelChange)="onNameChange($event)"
+              [readonly]="isPreset()"
+              required
+            />
           </div>
 
           <div class="field">
@@ -102,6 +121,7 @@ import {
                 <button
                   type="button"
                   [attr.aria-pressed]="form.type === type"
+                  [disabled]="isPreset()"
                   (click)="form.type = type"
                 >
                   {{ label(type) }}
@@ -255,7 +275,7 @@ import {
       .acc {
         position: relative;
         display: grid;
-        grid-template-columns: 44px minmax(0, 1fr) auto;
+        grid-template-columns: 44px minmax(0, 1fr) auto 28px;
         gap: 4px 14px;
         align-items: center;
         padding: 14px 16px;
@@ -340,10 +360,9 @@ import {
         font-variant-numeric: tabular-nums;
       }
       .kebab {
-        position: absolute;
-        top: 6px;
-        right: 6px;
-        display: none;
+        grid-column: 4;
+        grid-row: 1;
+        align-self: start;
         width: 28px;
         height: 28px;
         color: var(--mat-sys-on-surface-variant);
@@ -351,6 +370,11 @@ import {
       .acc:hover .kebab,
       .acc:focus-within .kebab {
         display: inline-flex;
+      }
+      /* Hidden but not removed: a display:none kebab would collapse the grid
+         track and let the meta text run under where the button appears. */
+      .acc:not(:hover):not(:focus-within) .kebab {
+        visibility: hidden;
       }
       .empty {
         margin: 0;
@@ -488,9 +512,32 @@ import {
         text-overflow: ellipsis;
       }
       .tick {
-        color: var(--fd-pine, #17382a);
-        font-weight: 700;
-        font-size: 0.7rem;
+        display: none;
+      }
+      /* Selection is carried by the marigold ring alone; the old check added
+         height, a second signal, and a colour nobody could read. */
+      .other-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        margin-top: 12px;
+        padding: 10px;
+        border: 1px dashed var(--mat-sys-outline-variant);
+        border-radius: 12px;
+      }
+      .other-row .brand {
+        border: 1px solid var(--mat-sys-outline-variant);
+      }
+      .other-logo {
+        background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+        color: var(--fd-ink-soft, var(--mat-sys-on-surface-variant));
+      }
+      .other-copy {
+        margin: 0;
+        color: var(--mat-sys-on-surface-variant);
+        font-size: 0.78rem;
+        line-height: 1.45;
+        max-width: 46ch;
       }
       .recog {
         display: flex;
@@ -568,11 +615,28 @@ import {
         color: var(--mat-sys-on-primary);
         box-shadow: none;
       }
+      .seg button:disabled {
+        cursor: default;
+        color: var(--mat-sys-on-surface-variant);
+        opacity: 0.55;
+      }
+      .seg button[aria-pressed='true']:disabled {
+        background: var(--mat-sys-primary);
+        color: var(--mat-sys-on-primary);
+        opacity: 1;
+      }
+      .field input[readonly] {
+        color: var(--mat-sys-on-surface-variant);
+        background: color-mix(in srgb, var(--mat-sys-on-surface) 4%, var(--mat-sys-surface));
+      }
       .seg button:focus-visible {
         outline: 2px solid var(--fd-marigold, #d9a441);
         outline-offset: 1px;
       }
       @media (max-width: 640px) {
+        .other-row {
+          flex-direction: column;
+        }
         .seg {
           display: flex;
           width: 100%;
@@ -596,7 +660,7 @@ import {
       }
       @media (max-width: 640px) {
         .acc {
-          grid-template-columns: 40px minmax(0, 1fr);
+          grid-template-columns: 40px minmax(0, 1fr) 28px;
           padding: 12px 14px;
         }
         .acc-logo {
@@ -615,11 +679,13 @@ import {
         .bal {
           grid-column: 2;
         }
-        /* No hover on a phone: the menu is the only way in, so it stays out. */
+        /* No hover on a phone: the menu is the only way in, so it stays. */
         .kebab {
-          display: inline-flex;
-          top: 8px;
-          right: 8px;
+          grid-row: 1;
+          grid-column: 3;
+        }
+        .acc:not(:hover):not(:focus-within) .kebab {
+          visibility: visible;
         }
         .brand-grid {
           grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
@@ -666,11 +732,12 @@ export class Accounts implements OnDestroy {
             brand.aliases.some((alias) => alias.includes(query)),
         )
       : ACCOUNT_BRANDS;
+    const known = matches.filter((b) => b.type !== 'cash');
     return [
-      { type: 'bank', label: 'Banks', brands: matches.filter((b) => b.type === 'bank') },
-      { type: 'ewallet', label: 'E-wallets', brands: matches.filter((b) => b.type === 'ewallet') },
-      { type: 'credit_card', label: 'Cards', brands: matches.filter((b) => b.type === 'credit_card') },
-      { type: 'cash', label: 'Cash', brands: matches.filter((b) => b.type === 'cash') },
+      { type: 'bank', label: 'Banks', brands: known.filter((b) => b.type === 'bank') },
+      { type: 'ewallet', label: 'E-wallets', brands: known.filter((b) => b.type === 'ewallet') },
+      { type: 'credit_card', label: 'Cards', brands: known.filter((b) => b.type === 'credit_card') },
+      { type: 'other', label: 'Other', brands: matches.filter((b) => b.type === 'cash') },
     ];
   });
 
@@ -679,6 +746,21 @@ export class Accounts implements OnDestroy {
   /** Re-read on every pass: the form object is plain, so a computed would memoize. */
   pickedBrand(): AccountBrand | null {
     return ACCOUNT_BRANDS.find((b) => b.key === this.form.logoKey) ?? null;
+  }
+
+  /**
+   * A known brand owns the name and the type: the fields read back the
+   * catalogue and editing them would only desync the logo from the account.
+   * Choosing "Other" hands both back to the user, for cash, investment and
+   * anything the catalog does not know yet.
+   */
+  isPreset(): boolean {
+    return !!this.pickedBrand();
+  }
+
+  /** The "Other" tile: a plain account with a name and type the user owns. */
+  pickOther(): void {
+    this.form.logoKey = '';
   }
 
   constructor() {
@@ -751,12 +833,21 @@ export class Accounts implements OnDestroy {
   }
 
   pick(brand: AccountBrand): void {
+    if (this.form.logoKey === brand.key) {
+      // Picking the selected brand again hands the fields back: the same
+      // gesture as choosing Other, so there is always one obvious way out.
+      this.pickOther();
+      return;
+    }
     this.form.logoKey = brand.key;
     this.form.type = brand.type;
     this.form.name = brand.name;
   }
 
   onNameChange(name: string): void {
+    if (this.isPreset()) {
+      return;
+    }
     const brand = accountBrand(name);
     if (brand && !this.form.logoKey) {
       this.form.logoKey = brand.key;
