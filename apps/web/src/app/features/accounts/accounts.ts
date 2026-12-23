@@ -75,24 +75,22 @@ import {
                   <span class="brand-name">{{ brand.short }}</span>
                 </button>
               }
+              @if (group.type === 'other') {
+                <button
+                  type="button"
+                  class="brand other"
+                  [attr.aria-pressed]="!form.logoKey"
+                  (click)="pickOther()"
+                >
+                  <span class="brand-logo other-logo" aria-hidden="true">
+                    <mat-icon>add</mat-icon>
+                  </span>
+                  <span class="brand-name">Other</span>
+                </button>
+              }
             </div>
           }
         }
-
-        <div class="other-row">
-          <button
-            type="button"
-            class="brand other"
-            [attr.aria-pressed]="!form.logoKey"
-            (click)="pickOther()"
-          >
-            <span class="brand-logo other-logo" aria-hidden="true">
-              <mat-icon>add</mat-icon>
-            </span>
-            <span class="brand-name">Other</span>
-          </button>
-          <p class="other-copy">Cash, investment, or a bank we do not list: you type the name and pick the type.</p>
-        </div>
 
         @if (pickedBrand(); as brand) {
           <p class="recog" role="status">
@@ -151,7 +149,7 @@ import {
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="closeForm()">
               Cancel
             </button>
-            <span class="hint">Cash and investment live under "Other": name and type, no logo needed.</span>
+            <span class="hint">Cash and investment live under "Other": pick Other to type the name and type.</span>
           </div>
         </form>
       </section>
@@ -516,28 +514,14 @@ import {
       }
       /* Selection is carried by the marigold ring alone; the old check added
          height, a second signal, and a colour nobody could read. */
-      .other-row {
-        display: flex;
-        align-items: flex-start;
-        gap: 14px;
-        margin-top: 12px;
-        padding: 10px;
-        border: 1px dashed var(--mat-sys-outline-variant);
-        border-radius: 12px;
-      }
-      .other-row .brand {
+      /* Other lives in the grid beside Cash, same tile shape: one list of
+         options, one size, no dashed sidebar row. */
+      .brand.other {
         border: 1px solid var(--mat-sys-outline-variant);
       }
       .other-logo {
         background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
         color: var(--fd-ink-soft, var(--mat-sys-on-surface-variant));
-      }
-      .other-copy {
-        margin: 0;
-        color: var(--mat-sys-on-surface-variant);
-        font-size: 0.78rem;
-        line-height: 1.45;
-        max-width: 46ch;
       }
       .recog {
         display: flex;
@@ -634,9 +618,6 @@ import {
         outline-offset: 1px;
       }
       @media (max-width: 640px) {
-        .other-row {
-          flex-direction: column;
-        }
         .seg {
           display: flex;
           width: 100%;
