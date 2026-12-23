@@ -1,4 +1,4 @@
-import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, HostListener, inject, OnDestroy, signal } from '@angular/core';
 import {
   NavigationEnd,
   Router,
@@ -7,12 +7,14 @@ import {
   RouterOutlet,
 } from '@angular/router';
 import { filter } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../core/auth/auth.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { PageActions } from '../../core/page-actions';
 import { Feedback } from '../../shared/feedback.service';
+import { UsersApi } from '../../core/api/users.api';
 
 interface NavItem {
   path: string;
@@ -70,17 +72,20 @@ interface NavGroup {
 
         <div class="spine-foot">
           <div class="who">
-            <!-- Brand book: the f. stamp is the avatar. The app icon already
-                 carries its own pine tile and rounded corners, so it sits on
-                 the spine as-is in both themes. -->
+            <!-- The user's picture when there is one, initials when there is
+                 not; either way it links to Settings where it is changed. -->
             <a class="avatar-link" routerLink="/settings" aria-label="Settings">
-              <img
-                class="avatar"
-                src="brand/app-icon.svg"
-                alt=""
-                width="30"
-                height="30"
-              />
+              @if (avatarUrl(); as url) {
+                <img
+                  class="avatar"
+                  [src]="url"
+                  [alt]="user()?.displayName || 'Your picture'"
+                  width="30"
+                  height="30"
+                />
+              } @else {
+                <span class="avatar avatar-initials" aria-hidden="true">{{ initials() }}</span>
+              }
             </a>
             <div class="who-text">
               <strong>{{ user()?.displayName || 'You' }}</strong>
@@ -319,6 +324,18 @@ interface NavGroup {
         display: block;
         width: 30px;
         height: 30px;
+        border-radius: 50%;
+        object-fit: cover;
+      }
+      .avatar-initials {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: color-mix(in srgb, var(--fd-on-pine) 16%, transparent);
+        color: var(--fd-on-pine);
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
       }
       .who-text {
         min-width: 0;
@@ -667,14 +684,66 @@ interface NavGroup {
     `,
   ],
 })
-export class Shell {
+export class Shell implements OnDestroy {
   private readonly router = inject(Router);
 
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly actions = inject(PageActions);
   private readonly feedback = inject(Feedback);
+  private readonly users = inject(UsersApi);
+  private readonly destroyRef = inject(DestroyRef);
   readonly user = this.auth.user;
+
+  /** The sidebar picture as a local object URL, or null for the initials. */
+  readonly avatarUrl = signal<string | null>(null);
+
+  /** First letters of the display name, e.g. "Demo User" -> "DU". */
+  readonly initials = computed(() => {
+    const name = this.user()?.displayName?.trim();
+    if (!name) {
+      return '?';
+    }
+    return name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join('');
+  });
+
+  constructor() {
+    // The picture can appear or disappear from Settings without a reload:
+    // the auth user's avatarUrl is the single source of truth.
+    effect(() => {
+      const hasAvatar = this.user()?.avatarUrl != null;
+      if (!hasAvatar) {
+        this.revokeAvatar();
+        this.avatarUrl.set(null);
+        return;
+      }
+      this.users
+        .avatarBlobUrl()
+        .then((url) => {
+          this.revokeAvatar();
+          this.avatarUrl.set(url);
+        })
+        .catch(() => {
+          // An undeliverable picture degrades to the initials.
+          this.avatarUrl.set(null);
+        });
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.revokeAvatar();
+  }
+
+  private revokeAvatar(): void {
+    const current = this.avatarUrl();
+    if (current) {
+      URL.revokeObjectURL(current);
+    }
+  }
 
   readonly groups: NavGroup[] = [
     {
@@ -742,10 +811,10 @@ export class Shell {
 
   readonly purpose = computed(() => this.purposes[this.section()] ?? '');
 
-  constructor() {
+  ngOnInit(): void {
     this.section.set(this.sectionFor(this.router.url));
     this.router.events
-      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
       .subscribe((e) => {
         this.section.set(this.sectionFor(e.urlAfterRedirects));
         // A row taken off the screen by an undo offer is only deleted once
