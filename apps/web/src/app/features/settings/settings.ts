@@ -484,6 +484,9 @@ export class Settings implements OnInit {
   }
 
   private applyAvatar(saved: { avatarUrl: string | null }): void {
+    // The sidebar reads the auth user, so the picture there changes with
+    // the settings page without a reload.
+    this.auth.user.update((u) => (u ? { ...u, avatarUrl: saved.avatarUrl } : u));
     void this.loadAvatar(saved.avatarUrl !== null);
   }
 
