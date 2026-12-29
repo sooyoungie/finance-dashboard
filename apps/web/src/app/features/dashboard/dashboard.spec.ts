@@ -140,6 +140,23 @@ describe('Dashboard', () => {
     expect(component.attentionSubtitle()).toBe('Could not check everything');
   });
 
+  it('distinguishes no accounts from a zero balance', () => {
+    const { flushAll, el } = setup();
+    flushAll();
+    expect(el.querySelector('.answer')?.textContent).toContain('Your starting balance');
+    expect(el.querySelector('.answer')?.textContent).not.toContain('Rp');
+    expect(el.querySelector('a[href="/accounts?add=1"]')).toBeTruthy();
+  });
+
+  it('shows a confirmed zero balance once with a direct activity link', () => {
+    const { http, flushAll, el } = setup();
+    http.match(r => r.url.includes('/accounts')).forEach(r => r.flush([{...ACCOUNT, balanceMinor: 0}]));
+    flushAll();
+    expect(el.querySelector('.answer-value')?.textContent).toMatch(/Rp\s*0/);
+    expect(el.querySelector('.account-line')).toBeNull();
+    expect(el.querySelector('.answer a')?.getAttribute('href')).toBe('/transactions?accountId=a1');
+  });
+
   it('previews the first three accounts and links the rest to /accounts', () => {
     const { component, http, flushAll, el } = setup();
     http
@@ -169,14 +186,19 @@ describe('Dashboard', () => {
     const { component, http, flushAll } = setup();
     http.match((r) => r.url.includes('/subscriptions')).forEach((r) =>
       r.flush([
-        { ...SUBSCRIPTION, id: 's2', name: 'Later', daysUntil: 7 },
-        SUBSCRIPTION,
+        { ...SUBSCRIPTION, id: 's2', name: 'Later', daysUntil: 7, nextPaymentOn: '2027-01-05' },
+        { ...SUBSCRIPTION, nextPaymentOn: '2026-12-29' },
+        { ...SUBSCRIPTION, id: 's5', isActive: false },
         { ...SUBSCRIPTION, id: 's3', name: 'Past', daysUntil: -2 },
         { ...SUBSCRIPTION, id: 's4', name: 'Far', daysUntil: 9 },
       ]),
     );
     flushAll();
     expect(component.agenda().map((s: { id: string }) => s.id)).toEqual(['s1', 's2']);
+    component.billDay.set('2027-01-05');
+    expect(component.visibleBills().map(s => s.id)).toEqual(['s2']);
+    component.billDay.set('');
+    expect(component.visibleBills().length).toBe(2);
   });
 
   it('keeps the category ring hidden until two categories have spending', () => {
@@ -197,6 +219,10 @@ describe('Dashboard', () => {
     const rows = el.querySelectorAll('.cat-rows a');
     expect(rows.length).toBe(2);
     expect(rows[0]?.getAttribute('href')).toContain('/transactions');
-    expect(rows[0]?.getAttribute('href')).toContain('categoryId=c1');
+    const link = new URL(rows[0]!.getAttribute('href')!, 'https://example.invalid');
+    expect(link.searchParams.get('categoryId')).toBe('c1');
+    expect(link.searchParams.get('type')).toBe('expense');
+    expect(link.searchParams.get('from')).toMatch(/-01$/);
+    expect(link.searchParams.get('to')).toMatch(/-(28|29|30|31)$/);
   });
 });

@@ -3,13 +3,15 @@ import { provideRouter } from '@angular/router';
 import { SetupChecklist } from './setup-checklist';
 import { Onboarding } from '../core/onboarding';
 
-function setup(inputs: { accounts?: unknown[]; transactions?: unknown[]; budgets?: unknown[]; goals?: unknown[]; pending?: boolean }) {
+function setup(inputs: { accounts?: unknown[]; transactions?: unknown[]; budgets?: unknown[]; goals?: unknown[]; planUnknown?: boolean; accountUnknown?: boolean; subscriptions?: unknown[] }) {
   const fixture = TestBed.createComponent(SetupChecklist);
   fixture.componentRef.setInput('accounts', inputs.accounts ?? []);
   fixture.componentRef.setInput('transactions', inputs.transactions ?? []);
   fixture.componentRef.setInput('budgets', inputs.budgets ?? []);
   fixture.componentRef.setInput('goals', inputs.goals ?? []);
-  fixture.componentRef.setInput('pending', inputs.pending ?? false);
+  fixture.componentRef.setInput('planUnknown', inputs.planUnknown ?? false);
+  fixture.componentRef.setInput('accountUnknown', inputs.accountUnknown ?? false);
+  fixture.componentRef.setInput('subscriptions', inputs.subscriptions ?? []);
   fixture.detectChanges();
   return {
     fixture,
@@ -38,9 +40,12 @@ describe('SetupChecklist', () => {
     expect(el.textContent).toContain('1 of 3');
   });
 
-  it('never ticks while the data is still loading', () => {
-    const { el } = setup({ accounts: [{ id: '1' }], pending: true });
-    expect(el.querySelectorAll('li.done').length).toBe(0);
+  it('never suggests creating another account if accounts failed', () => {
+    const { el } = setup({ accountUnknown: true, transactions: [{}] });
+    expect(el.textContent).not.toContain('Add an account');
+    expect(el.querySelector('a')).toBeNull();
+    expect(el.querySelectorAll('li.done').length).toBe(1);
+    expect(el.textContent).not.toContain('of 3');
   });
 
   it('hides the action links on finished rows and keeps them on open ones', () => {
@@ -80,5 +85,43 @@ describe('SetupChecklist', () => {
     const { el } = setup({ accounts: [{ id: '1' }] });
     const first = el.querySelector('li:not(.done) .t');
     expect(first?.textContent).toContain('Set one budget or goal');
+  });
+
+  it('puts the account first for every goal while no account exists', () => {
+    for (const goal of ['spend', 'save', 'bills'] as const) {
+      TestBed.inject(Onboarding).setGoal(goal);
+      const { el } = setup({});
+      const first = el.querySelector('li .t');
+      expect(first?.textContent).toContain('Add an account');
+    }
+  });
+
+  it('points the bills goal at subscriptions once an account exists', () => {
+    localStorage.setItem(
+      'fd.onboarding',
+      JSON.stringify({ dismissed: false, goal: 'bills', hintsSeen: [] }),
+    );
+    const { el } = setup({ accounts: [{ id: '1' }] });
+    const first = el.querySelector('li:not(.done) .t');
+    expect(first?.textContent).toContain('Add a subscription');
+    const link = el.querySelector('li:not(.done) a');
+    expect(link?.getAttribute('href')).toContain('/subscriptions');
+  });
+
+  it('keeps confirmed steps ticked while the plan is still pending', () => {
+    const { el } = setup({ accounts: [{}], planUnknown: true });
+    expect(el.querySelectorAll('li.done').length).toBe(1);
+    expect(el.textContent).toContain('Checking progress');
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('/transactions?add=1');
+  });
+
+  it('checks a subscription independently of a budget and a transaction', () => {
+    TestBed.inject(Onboarding).setGoal('bills');
+    const { fixture, component } = setup({ accounts: [{}], budgets: [{}] });
+    expect(component.doneCount()).toBe(1);
+    fixture.componentRef.setInput('subscriptions', [{}]);
+    fixture.detectChanges();
+    expect(component.doneCount()).toBe(2);
+    expect(component.next()?.key).toBe('transaction');
   });
 });

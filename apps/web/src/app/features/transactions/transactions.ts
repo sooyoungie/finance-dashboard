@@ -190,6 +190,22 @@ import { FirstHint } from '../../shared/first-hint';
             <p class="error" role="alert">{{ error() }}</p>
           }
 
+          @if (filters.categoryId || filters.accountId) {
+            <div class="scope" role="group" aria-label="Active filters">
+              @if (filters.categoryId) {
+                <button mat-button type="button" (click)="filters.categoryId = ''; applyFilters()"
+                        [attr.aria-label]="'Remove category filter ' + categoryLabel()">
+                  {{ categoryLabel() }} ×
+                </button>
+              }
+              @if (filters.accountId) {
+                <button mat-button type="button" (click)="filters.accountId = ''; applyFilters()"
+                        [attr.aria-label]="'Remove account filter ' + accountLabel()">
+                  {{ accountLabel() }} ×
+                </button>
+              }
+            </div>
+          }
           <div class="filters">
             <mat-form-field appearance="outline">
               <mat-label>Search note</mat-label>
@@ -467,6 +483,8 @@ import { FirstHint } from '../../shared/first-hint';
         font-size: 0.8rem;
         color: var(--fd-ink-soft);
       }
+      .scope { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      .scope button { background: var(--fd-surface-2); color: var(--fd-ink); min-height: 44px; overflow-wrap: anywhere; }
       .row,
       .filters {
         display: flex;
@@ -1120,6 +1138,14 @@ export class Transactions implements OnDestroy {
     this.page.set(page);
     this.syncUrl();
     this.load();
+  }
+
+  categoryLabel(): string {
+    return this.categories().find(c => c.id === this.filters.categoryId)?.name ?? 'Category';
+  }
+
+  accountLabel(): string {
+    return this.accounts().find(a => a.id === this.filters.accountId)?.name ?? 'Account';
   }
 
   /** Every filter change lands in the URL, which reloads the list. */

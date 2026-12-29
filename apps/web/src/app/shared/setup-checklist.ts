@@ -12,7 +12,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
-import { Onboarding, OnboardingGoal } from '../core/onboarding';
+import { Onboarding } from '../core/onboarding';
 
 interface Step {
   key: 'account' | 'transaction' | 'budget';
@@ -21,6 +21,7 @@ interface Step {
   done: boolean;
   link: string;
   linkLabel: string;
+  unknown: boolean;
 }
 
 /**
@@ -37,12 +38,12 @@ interface Step {
       <mat-card-content>
         <div class="check-head">
           <h2>Set up your ledger</h2>
-          <span class="prog">{{ doneCount() }} of {{ steps().length }}</span>
+          <span class="prog" aria-live="polite">{{ paused() ? 'Checking progress' : doneCount() + ' of 3' }}</span>
         </div>
         <div
           class="bar"
           role="progressbar"
-          [attr.aria-valuenow]="doneCount()"
+          [attr.aria-valuenow]="paused() ? null : doneCount()" aria-label="Setup progress"
           [attr.aria-valuemin]="0"
           [attr.aria-valuemax]="steps().length"
         >
@@ -56,13 +57,16 @@ interface Step {
                 <span class="t">{{ step.title }}</span>
                 <span class="d">{{ step.detail }}</span>
               </span>
-              @if (!step.done) {
-                <a class="go" [routerLink]="step.link">{{ step.linkLabel }}</a>
+              @if (!step.done && !step.unknown && (step.key === 'account' || accounts().length)) {
+                <a class="go" [routerLink]="step.link" [attr.aria-label]="step.title"
+                   [queryParams]="step.key === 'budget' ? null : { add: 1 }">{{ step.linkLabel }}</a>
               }
             </li>
           }
         </ul>
-        @if (next(); as next) {
+        @if (paused()) {
+          <p class="next-line">Progress will update when your data is available.</p>
+        } @else if (next(); as next) {
           <p class="next-line">
             Next: <b>{{ next.title | lowercase }}</b> {{ nextTail(next.key) }}
           </p>
@@ -186,13 +190,10 @@ interface Step {
       }
       @media (max-width: 640px) {
         .steps li {
-          flex-wrap: wrap;
-          row-gap: 4px;
+          gap: 8px;
         }
-        .go {
-          flex-basis: 100%;
-          margin-left: 34px;
-        }
+        .check-head { flex-wrap: wrap; }
+        .go { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
       }
       @media (prefers-reduced-motion: reduce) {
         .bar i {
@@ -210,7 +211,12 @@ export class SetupChecklist {
   readonly transactions = input.required<unknown[]>();
   readonly budgets = input.required<unknown[]>();
   readonly goals = input.required<unknown[]>();
-  readonly pending = input(false);
+  readonly accountUnknown = input(false);
+  readonly activityUnknown = input(false);
+  readonly planUnknown = input(false);
+  readonly subscriptionUnknown = input(false);
+  readonly subscriptions = input<unknown[]>([]);
+  readonly paused = computed(() => this.steps().some(step => step.unknown));
   readonly dismiss = output<void>();
 
   readonly doneCount = computed(
@@ -224,16 +230,16 @@ export class SetupChecklist {
     const transactions = this.transactions();
     const budgetsOrGoals = [...this.budgets(), ...this.goals()];
     const goal = this.onboarding.state().goal;
-    // While any source is pending, nothing is proven done yet. The spec's
-    // rule is "never tick without data": a step may only check after its
-    // answer has landed.
-    const ready = !this.pending();
+    const bills = goal === 'bills';
+    const planned = bills ? this.subscriptions().length > 0 : budgetsOrGoals.length > 0;
+    const planUnknown = bills ? this.subscriptionUnknown() : !planned && this.planUnknown();
     const steps: Step[] = [
       {
         key: 'account',
-        title: 'Add an account',
-        detail: 'BCA, Cash, GoPay, or anything you use',
-        done: ready && accounts.length > 0,
+        title: this.accountUnknown() ? 'Account status unavailable' : 'Add an account',
+        detail: this.accountUnknown() ? 'Your accounts haven’t loaded yet.' : 'BCA, Cash, GoPay, or anything you use',
+        done: !this.accountUnknown() && accounts.length > 0,
+        unknown: this.accountUnknown(),
         link: '/accounts',
         linkLabel: 'Add',
       },
@@ -241,21 +247,35 @@ export class SetupChecklist {
         key: 'transaction',
         title: 'Record a transaction',
         detail: 'Money in, out, or between your accounts',
-        done: ready && transactions.length > 0,
+        done: !this.activityUnknown() && transactions.length > 0,
+        unknown: this.activityUnknown(),
         link: '/transactions',
         linkLabel: 'Add',
       },
       {
         key: 'budget',
-        title: 'Set one budget or goal',
-        detail: 'A monthly limit, or a saving target',
-        done: ready && budgetsOrGoals.length > 0,
-        link: '/budgets',
-        linkLabel: 'Set',
+        title: goal === 'bills' ? 'Add a subscription' : 'Set one budget or goal',
+        detail:
+          goal === 'bills'
+            ? 'A recurring charge you want to watch'
+            : 'A monthly limit, or a saving target',
+        done: !planUnknown && planned,
+        unknown: planUnknown,
+        link: bills ? '/subscriptions' : goal === 'save' ? '/goals' : '/budgets',
+        linkLabel: goal === 'bills' ? 'Add' : 'Set',
       },
     ];
-    // The goal only reorders: the matching unfinished step leads.
-    const lead = goal === 'save' ? 'budget' : goal === 'bills' ? 'budget' : 'transaction';
+    // The goal only reorders. An account always comes first: no transaction
+    // or budget can work without one. A bills goal points at subscriptions
+    // after the account, because that is where renewals are managed.
+    const lead =
+      goal === 'save' || goal === 'bills'
+        ? accounts.length > 0
+          ? 'budget'
+          : 'account'
+        : accounts.length > 0
+          ? 'transaction'
+          : 'account';
     return steps.sort((a, b) => {
       if (a.done !== b.done) {
         return a.done ? 1 : -1;
@@ -275,7 +295,7 @@ export class SetupChecklist {
     // without asking the user to find the Hide button. The `requested` guard
     // keeps the effect from re-firing while the parent removes the card.
     effect(() => {
-      if (this.requested || this.pending()) {
+      if (this.requested || this.paused()) {
         return;
       }
       if (this.doneCount() === this.steps().length) {
@@ -297,7 +317,9 @@ export class SetupChecklist {
       case 'transaction':
         return 'so Overview starts telling your story.';
       case 'budget':
-        return 'so the app can warn you before a limit is reached.';
+        return this.onboarding.state().goal === 'bills'
+          ? 'so renewals show up on Overview before they hit.'
+          : this.onboarding.state().goal === 'save' ? 'to start tracking a savings target.' : 'so the app can warn you before a limit is reached.';
     }
   }
 }

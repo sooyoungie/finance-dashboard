@@ -786,12 +786,17 @@ export class Subscriptions implements OnDestroy {
   pay(sub: Subscription): void {
     this.paying.set(sub.id);
     this.subscriptionsApi.pay(sub.id).subscribe({
-      next: () => {
+      next: (res) => {
         this.paying.set(null);
         // Paying is recorded on the server and cannot be undone from here, so
         // the message says what changed rather than offering a button that
-        // would lie.
-        this.feedback.notice(`${sub.name} marked paid for this cycle`);
+        // would lie. The server only writes an expense when the subscription
+        // has an account and a category; otherwise it just advances the date.
+        this.feedback.notice(
+          res.transactionId
+            ? `${sub.name} paid and recorded as an expense`
+            : `${sub.name} marked paid. Add an account and a category to have the expense recorded too.`,
+        );
         this.load();
       },
       error: () => {

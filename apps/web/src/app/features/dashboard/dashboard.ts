@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
@@ -94,6 +94,7 @@ const DARK_CHART: ChartPalette = {
   selector: 'app-dashboard',
   imports: [
     DatePipe,
+    NgTemplateOutlet,
     RouterLink,
     MatCardModule,
     MatIconModule,
@@ -104,27 +105,6 @@ const DARK_CHART: ChartPalette = {
     FirstHint,
   ],
   template: `
-    @if (!onboarding.hasHint('overview')) {
-      <fd-first-hint (ack)="onboarding.markHint('overview')">
-        This is your money at a glance. The checklist below walks you through
-        the first three steps.
-      </fd-first-hint>
-    }
-    <p class="lede" [class.lede-hidden]="ledeHidden()">
-      {{ headline() }}
-    </p>
-
-    @if (!onboarding.state().dismissed && !broke()) {
-      <fd-setup-checklist
-        [accounts]="accounts()"
-        [transactions]="recent() ?? []"
-        [budgets]="budgets()"
-        [goals]="goals()"
-        [pending]="loading().accounts || loading().recent || loading().budgets || loading().goals"
-        (dismiss)="onboarding.dismiss()"
-      />
-    }
-
     @if (broke()) {
       <fd-page-state
         kind="error"
@@ -133,6 +113,17 @@ const DARK_CHART: ChartPalette = {
         (retry)="load()"
       />
     } @else {
+      @if (noAccounts()) {
+        <section class="answer">
+          <div class="answer-left" style="grid-column: 1 / -1">
+            <strong class="answer-value">Your starting balance</strong>
+            <span class="answer-sub">Start with a bank account, an e-wallet or cash. A zero balance is fine.</span>
+            @if (onboarding.state().dismissed) {
+              <a class="account-more" routerLink="/accounts" [queryParams]="{ add: 1 }">Add an account</a>
+            }
+          </div>
+        </section>
+      } @else {
       <section class="answer">
         <div class="answer-left">
           @if (loading().accounts) {
@@ -163,15 +154,21 @@ const DARK_CHART: ChartPalette = {
               {{ totalBalance() | currencyMinor }}
             </strong>
             <span class="answer-sub">
-              Across {{ accounts().length }} account{{ accounts().length === 1 ? '' : 's' }}
+              @if (accounts().length === 1) {
+                <a class="account-more" routerLink="/transactions" [queryParams]="{ accountId: accounts()[0].id }">
+                  {{ accounts()[0].name }} · View activity
+                </a>
+              } @else {
+                Across {{ accounts().length }} accounts
+              }
             </span>
           }
-          @if (!loading().accounts && !failed.accounts && accounts().length) {
+          @if (!loading().accounts && !failed.accounts && accounts().length > 1) {
             <!-- A stacked preview: the first three accounts as rows, the rest
                  behind a link. Every account is still one row on /accounts. -->
             <div class="answer-accounts">
               @for (account of previewAccounts(); track account.id) {
-                <span class="account-line">
+                <a class="account-line" routerLink="/transactions" [queryParams]="{ accountId: account.id }">
                   <span class="account-mark" [style.background]="brandOf(account)?.color || 'transparent'">
                     @if (brandOf(account); as brand) {
                       <img [src]="brand.logo" [alt]="''" loading="lazy" />
@@ -183,12 +180,14 @@ const DARK_CHART: ChartPalette = {
                   <span class="account-amount" [class.negative]="num(account.balanceMinor) < 0">
                     {{ num(account.balanceMinor) | currencyMinor }}
                   </span>
-                </span>
+                </a>
               }
               @if (hiddenAccountCount() > 0) {
                 <a class="account-more" routerLink="/accounts">
                   {{ hiddenAccountCount() }} more account{{ hiddenAccountCount() === 1 ? '' : 's' }}
                 </a>
+              } @else {
+                <a class="account-more" routerLink="/accounts">All accounts</a>
               }
             </div>
           }
@@ -209,13 +208,13 @@ const DARK_CHART: ChartPalette = {
           </div>
           <div class="flow-row">
             <dt>Expenses this month</dt>
-            <dd class="down">
+            <dd [class.down]="num(summary()?.expenseMinor) > 0">
               @if (loading().summary) {
                 <span class="stat-skeleton" aria-hidden="true"></span>
               } @else if (failed.summary) {
                 <span class="stale-note" title="Could not refresh this month">stale</span>
               } @else {
-                -{{ summary()?.expenseMinor | currencyMinor }}
+                {{ num(summary()?.expenseMinor) > 0 ? '-' : '' }}{{ summary()?.expenseMinor | currencyMinor }}
               }
             </dd>
           </div>
@@ -234,8 +233,38 @@ const DARK_CHART: ChartPalette = {
           </div>
         </dl>
       </section>
+      }
     }
 
+    @if (!broke() && recent().length === 1 && !failed.recent && !loading().recent) {
+      <ng-container [ngTemplateOutlet]="activity" />
+    }
+    @if (!onboarding.state().dismissed && !onboarding.hasHint('overview')) {
+      <fd-first-hint (ack)="onboarding.markHint('overview')">
+        Setup saves your progress. You can hide the checklist at any time.
+      </fd-first-hint>
+    }
+    @if (insights()?.monthOverMonth?.expenseChangePct != null) {
+      <p class="lede" [class.lede-hidden]="ledeHidden()">{{ headline() }}</p>
+    }
+
+    @if (!onboarding.state().dismissed && !broke()) {
+      <fd-setup-checklist
+        [accounts]="accounts()"
+        [transactions]="recent() ?? []"
+        [budgets]="budgets()"
+        [goals]="goals()"
+        [accountUnknown]="loading().accounts || failed.accounts"
+        [activityUnknown]="loading().recent || failed.recent"
+        [planUnknown]="loading().budgets || failed.budgets || loading().goals || failed.goals"
+        [subscriptionUnknown]="loading().subscriptions || failed.subscriptions"
+        [subscriptions]="subscriptions()"
+        (dismiss)="onboarding.dismiss()"
+      />
+    }
+
+    @if (!broke() && (!noAccounts() || spendCategories().length || agenda().length ||
+      recent().length || watchedBudgets().length || failed.subscriptions || failed.recent || failed.budgets)) {
     <div class="cols">
       <mat-card class="attention-card">
         <mat-card-header>
@@ -269,7 +298,7 @@ const DARK_CHART: ChartPalette = {
                   <span class="mark info" aria-hidden="true">&#8226;</span>
                   <div>
                     {{ s.name }} charges
-                    {{ s.daysUntil === 0 ? 'today' : 'in ' + s.daysUntil + ' days' }}
+                    {{ s.daysUntil === 0 ? 'today' : s.daysUntil === 1 ? 'tomorrow' : 'in ' + s.daysUntil + ' days' }}
                     <small
                       >{{ s.nextPaymentOn | date: 'mediumDate' }} from
                       {{ s.accountName || 'your account' }}</small
@@ -335,9 +364,21 @@ const DARK_CHART: ChartPalette = {
               (retry)="load()"
             />
           } @else if (agenda().length) {
+            <div class="days" role="group" aria-label="Filter bills by due date">
+              <button type="button" [attr.aria-pressed]="!billDay()" (click)="billDay.set('')">All</button>
+              @for (date of billDates(); track date) {
+                <button type="button" [attr.aria-pressed]="billDay() === date" (click)="billDay.set(date)">
+                  {{ date | date: 'd MMM' }}
+                </button>
+              }
+            </div>
             <ul class="agenda">
-              @for (s of agenda(); track s.id) {
+              @for (s of visibleBills(); track s.id) {
                 <li>
+                  <a routerLink="/transactions" [queryParams]="{
+                    type: 'expense', accountId: s.accountId, categoryId: s.categoryId,
+                    q: s.accountId || s.categoryId ? null : s.name
+                  }" [attr.aria-label]="'View related expenses for ' + s.name">
                   <span class="agenda-date">
                     {{ s.nextPaymentOn | date: 'd MMM' }}
                     <small>{{ s.daysUntil === 0 ? 'today' : 'in ' + s.daysUntil + 'd' }}</small>
@@ -347,6 +388,7 @@ const DARK_CHART: ChartPalette = {
                     <small>{{ s.accountName || 'No account yet' }}</small>
                   </div>
                   <b>{{ s.amountMinor | currencyMinor: s.currency }}</b>
+                  </a>
                 </li>
               }
             </ul>
@@ -376,7 +418,7 @@ const DARK_CHART: ChartPalette = {
             <ul class="cat-rows">
               @for (c of spendCategories(); track c.categoryId) {
                 <li>
-                  <a [routerLink]="['/transactions']" [queryParams]="{ categoryId: c.categoryId ?? '' }">
+                  <a [routerLink]="['/transactions']" [queryParams]="{ categoryId: c.categoryId, type: 'expense', from: monthRange.from, to: monthRange.to }">
                     <span class="dot" [style.background]="c.color || 'var(--fd-line-strong)'"></span>
                     <strong>{{ c.categoryName }}</strong>
                     <span class="cat-total">{{ c.totalMinor | currencyMinor }}</span>
@@ -388,7 +430,7 @@ const DARK_CHART: ChartPalette = {
             <ul class="cat-rows">
               @for (c of spendCategories(); track c.categoryId) {
                 <li>
-                  <a [routerLink]="['/transactions']" [queryParams]="{ categoryId: c.categoryId ?? '' }">
+                  <a [routerLink]="['/transactions']" [queryParams]="{ categoryId: c.categoryId, type: 'expense', from: monthRange.from, to: monthRange.to }">
                     <span class="dot" [style.background]="c.color || 'var(--fd-line-strong)'"></span>
                     <strong>{{ c.categoryName }}</strong>
                     <span class="cat-total">{{ c.totalMinor | currencyMinor }}</span>
@@ -505,11 +547,20 @@ const DARK_CHART: ChartPalette = {
             (retry)="load()"
           />
         } @else {
-          <div echarts [options]="barOption()" class="chart"></div>
+          @if (cashflow().some(hasFlow)) {
+            <div echarts [options]="barOption()" class="chart"></div>
+          } @else {
+            <p class="muted">Record income or an expense to see your cashflow.</p>
+          }
         }
       </mat-card-content>
     </mat-card>
 
+    @if (recent().length !== 1 || failed.recent || loading().recent) {
+      <ng-container [ngTemplateOutlet]="activity" />
+    }
+    }
+    <ng-template #activity>
     <mat-card>
       <mat-card-header class="recent-head">
         <mat-card-title>Recent transactions</mat-card-title>
@@ -536,7 +587,7 @@ const DARK_CHART: ChartPalette = {
                 ></span>
                 <div class="tx-main">
                   <strong>{{
-                    tx.category?.name || (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized')
+                    tx.note || tx.category?.name || (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized')
                   }}</strong>
                   <span class="meta">
                     {{ tx.occurredOn | date: 'mediumDate' }} &#183; {{ tx.account.name }}
@@ -558,6 +609,7 @@ const DARK_CHART: ChartPalette = {
         </ul>
       </mat-card-content>
     </mat-card>
+    </ng-template>
   `,
   // The chart runtime is a function returning an import(): ngx-echarts awaits
   // it before calling init, so nothing from ECharts sits in this chunk.
@@ -641,9 +693,10 @@ const DARK_CHART: ChartPalette = {
         overflow-wrap: anywhere;
       }
       .answer-value.negative {
-        color: var(--fd-brick);
+        color: color-mix(in srgb, var(--fd-on-pine) 72%, var(--fd-brick));
       }
       .answer-sub {
+        overflow-wrap: anywhere;
         font-size: 0.8rem;
         color: var(--fd-on-pine-soft);
       }
@@ -665,6 +718,13 @@ const DARK_CHART: ChartPalette = {
         line-height: 1.7;
       }
       .account-line {
+        color: var(--fd-on-pine);
+        text-decoration: none;
+        padding: 0 12px;
+        min-height: 44px;
+        margin-bottom: 4px;
+        background: color-mix(in srgb, currentColor 9%, transparent);
+        border-radius: 12px;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -698,7 +758,7 @@ const DARK_CHART: ChartPalette = {
         color: var(--fd-on-pine);
       }
       .account-amount.negative {
-        color: var(--fd-brick);
+        color: color-mix(in srgb, var(--fd-on-pine) 72%, var(--fd-brick));
       }
       .account-more {
         display: inline-block;
@@ -815,10 +875,10 @@ const DARK_CHART: ChartPalette = {
         white-space: nowrap;
       }
       .flow-row dd.up {
-        color: var(--fd-good);
+        color: var(--fd-on-pine);
       }
       .flow-row dd.down {
-        color: var(--fd-brick);
+        color: color-mix(in srgb, var(--fd-on-pine) 72%, var(--fd-brick));
       }
       .stale {
         opacity: 0.75;
@@ -920,7 +980,15 @@ const DARK_CHART: ChartPalette = {
         margin: 0;
         padding: 0;
       }
-      .agenda li {
+      .days { display: flex; flex-wrap: wrap; gap: 6px; }
+      .days button {
+        background: var(--fd-surface-2); color: var(--fd-ink); font: inherit;
+        font-size: .82rem; border: 0; border-radius: 24px; min-height: 44px; padding: 0 15px; cursor: pointer;
+      }
+      .days button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--fd-marigold); }
+      .agenda a {
+        color: inherit;
+        text-decoration: none;
         display: grid;
         grid-template-columns: 62px minmax(0, 1fr) auto;
         align-items: center;
@@ -929,7 +997,7 @@ const DARK_CHART: ChartPalette = {
         border-bottom: 1px solid var(--fd-line);
         font-size: 0.87rem;
       }
-      .agenda li:last-child {
+      .agenda li:last-child a {
         border-bottom: 0;
       }
       .agenda-date {
@@ -945,6 +1013,7 @@ const DARK_CHART: ChartPalette = {
         color: var(--fd-ink-soft);
       }
       .agenda-main {
+        overflow-wrap: anywhere;
         min-width: 0;
         display: flex;
         flex-direction: column;
@@ -956,7 +1025,7 @@ const DARK_CHART: ChartPalette = {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .agenda li > b {
+      .agenda b {
         font-variant-numeric: tabular-nums;
         font-size: 0.86rem;
         font-weight: 600;
@@ -981,6 +1050,7 @@ const DARK_CHART: ChartPalette = {
         grid-column: span 2;
       }
       .chart {
+        overflow: hidden;
         height: 250px;
       }
       /* Loading bodies keep the height of the content that replaces them, so
@@ -1339,6 +1409,7 @@ export class Dashboard implements OnDestroy {
   readonly accounts = signal<Account[]>([]);
   readonly categoryTotals = signal<CategoryTotal[]>([]);
   readonly cashflow = signal<CashflowPoint[]>([]);
+  readonly hasFlow = (point: CashflowPoint) => Number(point.incomeMinor) > 0 || Number(point.expenseMinor) > 0;
   readonly insights = signal<Insights | null>(null);
   readonly forecast = signal<Forecast | null>(null);
   readonly recent = signal<Transaction[]>([]);
@@ -1400,6 +1471,11 @@ export class Dashboard implements OnDestroy {
     year: 'numeric',
   });
 
+  readonly noAccounts = computed(() =>
+    !this.loading().accounts && !this.failed.accounts && !this.accounts().length,
+  );
+  monthRange = { from: '', to: '' };
+
   readonly totalBalance = computed(() =>
     this.accounts().reduce((sum, a) => sum + Number(a.balanceMinor), 0),
   );
@@ -1418,12 +1494,17 @@ export class Dashboard implements OnDestroy {
   /** Subscriptions charged in the next 7 days, soonest first. */
   readonly upcomingBills = computed(() =>
     [...this.subscriptions()]
-      .filter((s) => s.daysUntil >= 0 && s.daysUntil <= 7)
+      .filter((s) => s.isActive && s.daysUntil >= 0 && s.daysUntil <= 7)
       .sort((a, b) => a.daysUntil - b.daysUntil),
   );
 
   /** The same bills, for the agenda card. */
   readonly agenda = this.upcomingBills;
+  readonly billDay = signal('');
+  readonly billDates = computed(() => [...new Set(this.agenda().map(s => s.nextPaymentOn))]);
+  readonly visibleBills = computed(() =>
+    this.agenda().filter(s => !this.billDay() || s.nextPaymentOn === this.billDay()),
+  );
 
   /** First three accounts for the stacked preview; the rest live on /accounts. */
   readonly previewAccounts = computed(() => this.accounts().slice(0, 3));
@@ -1432,7 +1513,7 @@ export class Dashboard implements OnDestroy {
 
   /** Categories with spending this month, largest first, for the ring and rows. */
   readonly spendCategories = computed(() =>
-    [...this.categoryTotals()].sort((a, b) => Number(b.totalMinor) - Number(a.totalMinor)),
+    [...this.categoryTotals()].filter(c => Number(c.totalMinor) > 0).sort((a, b) => Number(b.totalMinor) - Number(a.totalMinor)),
   );
 
   brandOf(account: Account): AccountBrand | null {
@@ -1671,7 +1752,6 @@ export class Dashboard implements OnDestroy {
 
   constructor() {
     this.load();
-    this.setAddAction(true);
   }
 
   /** The head action adds a transaction, or opens account setup while none exists. */
@@ -1706,7 +1786,9 @@ export class Dashboard implements OnDestroy {
     const from = localDate(new Date(today.getFullYear(), today.getMonth(), 1));
     const to = localDate(new Date(today.getFullYear(), today.getMonth() + 1, 0));
     const range = { from, to };
+    this.monthRange = range;
 
+    this.actions.clear();
     this.booting.set(true);
     this.broke.set(false);
     this.loading.set({
@@ -1783,7 +1865,7 @@ export class Dashboard implements OnDestroy {
     });
     this.txApi.list({ limit: 5 }).subscribe({
       next: (res) => {
-        this.recent.set(res.items);
+        this.recent.set(res.items ?? []);
         done(true, 'recent');
       },
       error: () => done(false, 'recent'),
@@ -1802,9 +1884,11 @@ export class Dashboard implements OnDestroy {
       },
       error: () => done(false, 'goals'),
     });
+    // The setup step also needs subscriptions outside this week's window.
     this.subscriptionsApi.list().subscribe({
       next: (s) => {
         this.subscriptions.set(s);
+        if (!this.billDates().includes(this.billDay())) this.billDay.set('');
         done(true, 'subscriptions');
       },
       error: () => done(false, 'subscriptions'),
