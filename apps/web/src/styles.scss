@@ -123,12 +123,12 @@ html {
 
   // App palette (light)
   --fd-bg: #f2efe7;
-  --fd-surface: #fbf9f3;
+  --fd-surface: #fffdf6;
   --fd-surface-2: #eae6db;
   --fd-surface-3: #e2ddcf;
-  --fd-ink: #1d241d;
-  --fd-ink-soft: #5f665c;
-  --fd-line: #d9d4c6;
+  --fd-ink: #192e23;
+  --fd-ink-soft: #55645b;
+  --fd-line: #d9d6c8;
   --fd-line-strong: #c3bdac;
   --fd-pine: #17382a;
   --fd-pine-deep: #10281d;
@@ -196,13 +196,13 @@ html {
 
 :root[data-theme='dark'],
 :root.dark {
-  --fd-bg: #0f130e;
-  --fd-surface: #161b15;
+  --fd-bg: #101912;
+  --fd-surface: #1b271e;
   --fd-surface-2: #1e251d;
   --fd-surface-3: #262e25;
   --fd-ink: #e9e6d8;
   --fd-ink-soft: #a2aa9e;
-  --fd-line: #2b332a;
+  --fd-line: #36463a;
   --fd-line-strong: #3a4438;
   --fd-pine: #142e21;
   --fd-pine-deep: #0e2419;
@@ -319,7 +319,7 @@ mat-card.mat-mdc-card {
 
   background: var(--fd-surface);
   border: 1px solid var(--fd-line);
-  border-radius: 16px;
+  border-radius: 21px;
   box-shadow: none;
 }
 
@@ -1145,5 +1145,12 @@ html.dark .fd-badge.warn {
     font-size: 0.7rem;
     color: var(--fd-on-pine-soft);
     opacity: 0.85;
+  }
+}
+
+@media(max-width:860px) {
+  html {
+    scroll-padding-top: 76px;
+    scroll-padding-bottom: calc(94px + env(safe-area-inset-bottom));
   }
 }

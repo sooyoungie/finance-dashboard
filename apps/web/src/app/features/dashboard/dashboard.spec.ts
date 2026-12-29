@@ -63,19 +63,21 @@ function setup() {
   const component = fixture.componentInstance;
   /** Answers every pending request: an empty list, or a failure for one URL. */
   const flushAll = (failUrl?: string) => {
-    http.match(() => true).forEach((r) => {
-      if (failUrl && (r.request as HttpRequest<unknown>).url.includes(failUrl)) {
-        r.flush(null, { status: 500, statusText: 'Server Error' });
-      } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/summary')) {
-        r.flush(SUMMARY);
-      } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/insights')) {
-        r.flush({ monthOverMonth: { expenseChangePct: null, incomeChangePct: null } });
-      } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/by-category')) {
-        r.flush([CATEGORY_TOTAL]);
-      } else {
-        r.flush([]);
-      }
-    });
+    http
+      .match(() => true)
+      .forEach((r) => {
+        if (failUrl && (r.request as HttpRequest<unknown>).url.includes(failUrl)) {
+          r.flush(null, { status: 500, statusText: 'Server Error' });
+        } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/summary')) {
+          r.flush(SUMMARY);
+        } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/insights')) {
+          r.flush({ monthOverMonth: { expenseChangePct: null, incomeChangePct: null } });
+        } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/by-category')) {
+          r.flush([CATEGORY_TOTAL]);
+        } else {
+          r.flush([]);
+        }
+      });
     fixture.detectChanges();
   };
   return {
@@ -115,9 +117,7 @@ describe('Dashboard', () => {
     expect(Object.keys(component.loading()).length).toBe(10);
     expect(Object.values(component.loading()).every(Boolean)).toBe(true);
 
-    http
-      .match((r) => r.url.includes('/reports/summary'))
-      .forEach((r) => r.flush(SUMMARY));
+    http.match((r) => r.url.includes('/reports/summary')).forEach((r) => r.flush(SUMMARY));
     expect(component.loading().summary).toBe(false);
     expect(component.loading().accounts).toBe(true);
 
@@ -150,7 +150,9 @@ describe('Dashboard', () => {
 
   it('shows a confirmed zero balance once with a direct activity link', () => {
     const { http, flushAll, el } = setup();
-    http.match(r => r.url.includes('/accounts')).forEach(r => r.flush([{...ACCOUNT, balanceMinor: 0}]));
+    http
+      .match((r) => r.url.includes('/accounts'))
+      .forEach((r) => r.flush([{ ...ACCOUNT, balanceMinor: 0 }]));
     flushAll();
     expect(el.querySelector('.answer-value')?.textContent).toMatch(/Rp\s*0/);
     expect(el.querySelector('.account-line')).toBeNull();
@@ -162,7 +164,12 @@ describe('Dashboard', () => {
     http
       .match((r) => r.url.includes('/accounts'))
       .forEach((r) =>
-        r.flush([ACCOUNT, { ...ACCOUNT, id: 'a2' }, { ...ACCOUNT, id: 'a3' }, { ...ACCOUNT, id: 'a4' }]),
+        r.flush([
+          ACCOUNT,
+          { ...ACCOUNT, id: 'a2' },
+          { ...ACCOUNT, id: 'a3' },
+          { ...ACCOUNT, id: 'a4' },
+        ]),
       );
     flushAll();
     expect(component.previewAccounts().length).toBe(3);
@@ -184,37 +191,43 @@ describe('Dashboard', () => {
 
   it('lists only subscriptions due in the next 7 days, soonest first', () => {
     const { component, http, flushAll } = setup();
-    http.match((r) => r.url.includes('/subscriptions')).forEach((r) =>
-      r.flush([
-        { ...SUBSCRIPTION, id: 's2', name: 'Later', daysUntil: 7, nextPaymentOn: '2027-01-05' },
-        { ...SUBSCRIPTION, nextPaymentOn: '2026-12-29' },
-        { ...SUBSCRIPTION, id: 's5', isActive: false },
-        { ...SUBSCRIPTION, id: 's3', name: 'Past', daysUntil: -2 },
-        { ...SUBSCRIPTION, id: 's4', name: 'Far', daysUntil: 9 },
-      ]),
-    );
+    http
+      .match((r) => r.url.includes('/subscriptions'))
+      .forEach((r) =>
+        r.flush([
+          { ...SUBSCRIPTION, id: 's2', name: 'Later', daysUntil: 7, nextPaymentOn: '2027-01-05' },
+          { ...SUBSCRIPTION, nextPaymentOn: '2026-12-29' },
+          { ...SUBSCRIPTION, id: 's5', isActive: false },
+          { ...SUBSCRIPTION, id: 's3', name: 'Past', daysUntil: -2 },
+          { ...SUBSCRIPTION, id: 's4', name: 'Far', daysUntil: 9 },
+        ]),
+      );
     flushAll();
     expect(component.agenda().map((s: { id: string }) => s.id)).toEqual(['s1', 's2']);
     component.billDay.set('2027-01-05');
-    expect(component.visibleBills().map(s => s.id)).toEqual(['s2']);
+    expect(component.visibleBills().map((s) => s.id)).toEqual(['s2']);
     component.billDay.set('');
     expect(component.visibleBills().length).toBe(2);
   });
 
   it('keeps the category ring hidden until two categories have spending', () => {
     const { component, http, flushAll, el } = setup();
-    http.match((r) => r.url.includes('/reports/by-category')).forEach((r) => r.flush([CATEGORY_TOTAL]));
+    http
+      .match((r) => r.url.includes('/reports/by-category'))
+      .forEach((r) => r.flush([CATEGORY_TOTAL]));
     flushAll();
     expect(component.spendCategories().length).toBe(1);
-    expect(el.querySelector('div.echarts')).toBeNull();
+    expect(el.querySelector('.ring')).toBeNull();
     expect(el.textContent).toContain('The ring appears once two categories have spending.');
   });
 
   it('links a category row to the ledger filtered by that category', () => {
     const { el, http, flushAll } = setup();
-    http.match((r) => r.url.includes('/reports/by-category')).forEach((r) =>
-      r.flush([CATEGORY_TOTAL, { ...CATEGORY_TOTAL, categoryId: 'c2', categoryName: 'Food' }]),
-    );
+    http
+      .match((r) => r.url.includes('/reports/by-category'))
+      .forEach((r) =>
+        r.flush([CATEGORY_TOTAL, { ...CATEGORY_TOTAL, categoryId: 'c2', categoryName: 'Food' }]),
+      );
     flushAll();
     const rows = el.querySelectorAll('.cat-rows a');
     expect(rows.length).toBe(2);
@@ -224,5 +237,59 @@ describe('Dashboard', () => {
     expect(link.searchParams.get('type')).toBe('expense');
     expect(link.searchParams.get('from')).toMatch(/-01$/);
     expect(link.searchParams.get('to')).toMatch(/-(28|29|30|31)$/);
+  });
+
+  it('keeps one recent expense above setup without monthly totals or a duplicate spending panel', () => {
+    const { http, flushAll, el, component } = setup();
+    component.onboarding.reset();
+    http.expectOne((r) => r.url.endsWith('/accounts')).flush([ACCOUNT]);
+    http
+      .expectOne((r) => r.url.endsWith('/transactions'))
+      .flush({
+        items: [
+          {
+            id: 't1',
+            type: 'expense',
+            note: 'Lunch',
+            account: ACCOUNT,
+            accountId: 'a1',
+            categoryId: 'c1',
+            amountMinor: 65000,
+            occurredOn: component.monthRange.to + 'T00:00:00.000Z',
+          },
+        ],
+      });
+    flushAll();
+    expect(el.querySelector('.first-entry')?.textContent).toContain('Lunch');
+    expect(el.querySelector('.flows, app-spending')).toBeNull();
+    expect(el.querySelector('.first-entry .item')?.getAttribute('href')).not.toContain('T00');
+    expect(el.querySelector('.first-entry + fd-setup-checklist')).toBeTruthy();
+    expect(el.querySelector('.first-entry header a')?.getAttribute('href')).toContain(
+      'categoryId=c1',
+    );
+  });
+
+  it('shows exactly one agenda and the highest usage budget, including amounts over the limit', () => {
+    const { http, flushAll, el } = setup();
+    http.expectOne((r) => r.url.endsWith('/accounts')).flush([ACCOUNT, { ...ACCOUNT, id: 'a2' }]);
+    http.expectOne((r) => r.url.endsWith('/subscriptions')).flush([SUBSCRIPTION]);
+    http
+      .expectOne((r) => r.url.endsWith('/budgets'))
+      .flush([
+        {
+          id: 'b1',
+          categoryName: 'Food',
+          percentUsed: 120,
+          remainingMinor: -20000,
+          overLimit: true,
+        },
+        { id: 'b2', categoryName: 'Transport', percentUsed: 80 },
+      ]);
+    flushAll();
+    expect(el.querySelectorAll('.bills-card').length).toBe(1);
+    expect(el.querySelectorAll('.bank').length).toBe(2);
+    expect(el.querySelector('.budget-card h2')?.textContent).toContain('Food');
+    expect(el.querySelector('.budget-card')?.textContent).toMatch(/Rp\s*20.000 over/);
+    expect(el.querySelector<HTMLElement>('.meter i')?.style.width).toBe('100%');
   });
 });

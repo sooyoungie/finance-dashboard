@@ -42,6 +42,7 @@ describe('Transactions ledger URL filters', () => {
   afterEach(() => http.verify());
 
   function flushBase() {
+    http.expectOne(r=>r.url.endsWith('/reports/by-category')).flush([]);
     http.match((r) => r.url.includes('/accounts')).forEach((r) => r.flush([]));
     http.match((r) => r.url.includes('/categories')).forEach((r) => r.flush([]));
     http.match((r) => r.url.includes('/attachments')).forEach((r) => r.flush([]));

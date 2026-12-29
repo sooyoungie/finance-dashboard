@@ -3,6 +3,7 @@ import { Injectable, signal } from '@angular/core';
 export interface PageAction {
   label: string;
   icon: string;
+  hideInHeader?: boolean;
   run: () => void;
 }
 

@@ -197,10 +197,13 @@ import { Feedback } from '../../shared/feedback.service';
         gap: 18px;
         max-width: 640px;
       }
+      @media(min-width:1100px) {
+        .page {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:none;align-items:start;gap:20px}
+      }
       .card {
         background: var(--fd-surface);
         border: 1px solid var(--fd-line);
-        border-radius: var(--mat-sys-corner-large);
+        border-radius: 20px;
         padding: 22px 24px;
         display: flex;
         flex-direction: column;
@@ -208,7 +211,7 @@ import { Feedback } from '../../shared/feedback.service';
       }
       h2 {
         margin: 0;
-        font-size: 1.15rem;
+        font:650 22px/1.2 var(--fd-font-display);letter-spacing:-.035em;
       }
       .section-lead {
         margin: -6px 0 2px;

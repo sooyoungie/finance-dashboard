@@ -1,11 +1,14 @@
-import { Component, computed, DestroyRef, effect, HostListener, inject, OnDestroy, signal } from '@angular/core';
 import {
-  NavigationEnd,
-  Router,
-  RouterLink,
-  RouterLinkActive,
-  RouterOutlet,
-} from '@angular/router';
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  HostListener,
+  inject,
+  OnDestroy,
+  signal,
+} from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -33,23 +36,12 @@ interface NavGroup {
 
 @Component({
   selector: 'app-shell',
-  imports: [
-    RouterOutlet,
-    RouterLink,
-    RouterLinkActive,
-    MatButtonModule,
-    MatIconModule,
-  ],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButtonModule, MatIconModule],
   template: `
     <div class="shell">
       <aside class="spine">
         <a class="brand" routerLink="/">
-          <img
-            src="brand/wordmark-reverse.svg"
-            alt="Fincodi"
-            width="132"
-            height="36"
-          />
+          <img src="brand/wordmark-reverse.svg" alt="Fincodi" width="132" height="36" />
         </a>
 
         <nav class="nav">
@@ -61,7 +53,13 @@ interface NavGroup {
               <a
                 [routerLink]="item.path"
                 routerLinkActive="active"
-                [routerLinkActiveOptions]="{ exact: item.exact }"
+                [routerLinkActiveOptions]="{
+                  paths: item.exact ? 'exact' : 'subset',
+                  queryParams: 'ignored',
+                  fragment: 'ignored',
+                  matrixParams: 'ignored',
+                }"
+                ariaCurrentWhenActive="page"
               >
                 <mat-icon>{{ item.icon }}</mat-icon>
                 <span>{{ item.label }}</span>
@@ -93,11 +91,7 @@ interface NavGroup {
             </div>
           </div>
           <div class="foot-actions">
-            <button
-              mat-icon-button
-              routerLink="/settings"
-              aria-label="Settings"
-            >
+            <button mat-icon-button routerLink="/settings" aria-label="Settings">
               <mat-icon>settings</mat-icon>
             </button>
             <button mat-icon-button (click)="auth.logout()" aria-label="Log out">
@@ -122,27 +116,26 @@ interface NavGroup {
             />
           </a>
           <div class="topbar-actions">
-            <button
-              mat-icon-button
-              routerLink="/settings"
-              aria-label="Settings"
-            >
+            <button mat-icon-button routerLink="/settings" aria-label="Settings">
               <mat-icon>settings</mat-icon>
-            </button>
-            <button mat-icon-button (click)="auth.logout()" aria-label="Log out">
-              <mat-icon>logout</mat-icon>
             </button>
           </div>
         </header>
 
         <main class="content" id="main" tabindex="-1">
-          <header class="page-head">
-            <h1>{{ section() }}</h1>
-            <span class="rule" aria-hidden="true"></span>
+          <header
+            class="page-head"
+            [class.overview]="section() === 'Overview' || section() === 'Transactions'"
+          >
+            <div class="page-title">
+              <h1>{{ section() }}</h1>
+              <p class="page-date">{{ today }}</p>
+            </div>
             @if (actions.current(); as action) {
               <button
                 mat-flat-button
                 class="head-action"
+                [class.starting]="action.hideInHeader"
                 type="button"
                 (click)="action.run()"
               >
@@ -151,32 +144,47 @@ interface NavGroup {
               </button>
             }
           </header>
-          <p class="page-purpose">{{ purpose() }}</p>
           <router-outlet />
         </main>
 
         <nav class="dock">
           @for (item of dockSlots; track item.label) {
             @if (item.add) {
-              <!-- Centre slot: adding an entry is reachable from every screen,
-                   which is the one thing the old nine-item dock did not do. -->
-              <a
-                class="dock-add"
-                routerLink="/transactions"
-                [queryParams]="{ add: '1' }"
-                aria-label="Add a transaction"
-              >
-                <mat-icon>add</mat-icon>
-              </a>
+              @if (section() === 'Overview') {
+                <button
+                  class="dock-add"
+                  type="button"
+                  [disabled]="!actions.current()"
+                  [attr.aria-label]="actions.current()?.label || 'Waiting for accounts'"
+                  (click)="actions.current()?.run()"
+                >
+                  <mat-icon>add</mat-icon>
+                </button>
+              } @else {
+                <a
+                  class="dock-add"
+                  routerLink="/transactions"
+                  [queryParams]="{ add: 1 }"
+                  aria-label="Add a transaction"
+                >
+                  <mat-icon>add</mat-icon>
+                </a>
+              }
             } @else {
-            <a
-              [routerLink]="item.path"
-              routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: item.exact }"
-            >
-              <mat-icon>{{ item.icon }}</mat-icon>
-              <span>{{ item.short || item.label }}</span>
-            </a>
+              <a
+                [routerLink]="item.path"
+                routerLinkActive="active"
+                [routerLinkActiveOptions]="{
+                  paths: item.exact ? 'exact' : 'subset',
+                  queryParams: 'ignored',
+                  fragment: 'ignored',
+                  matrixParams: 'ignored',
+                }"
+                ariaCurrentWhenActive="page"
+              >
+                <mat-icon>{{ item.icon }}</mat-icon>
+                <span>{{ item.short || item.label }}</span>
+              </a>
             }
           }
           <button
@@ -207,7 +215,13 @@ interface NavGroup {
                 <a
                   [routerLink]="item.path"
                   routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: item.exact }"
+                  [routerLinkActiveOptions]="{
+                    paths: item.exact ? 'exact' : 'subset',
+                    queryParams: 'ignored',
+                    fragment: 'ignored',
+                    matrixParams: 'ignored',
+                  }"
+                  ariaCurrentWhenActive="page"
                   (click)="closeMore()"
                 >
                   <mat-icon>{{ item.icon }}</mat-icon>
@@ -234,7 +248,7 @@ interface NavGroup {
     `
       .shell {
         display: grid;
-        grid-template-columns: 248px minmax(0, 1fr);
+        grid-template-columns: 205px minmax(0, 1fr);
         min-height: 100dvh;
       }
 
@@ -245,8 +259,8 @@ interface NavGroup {
         height: 100dvh;
         display: flex;
         flex-direction: column;
-        gap: 26px;
-        padding: 26px 14px 14px;
+        gap: 39px;
+        padding: 30px 17px 12px;
         background: var(--fd-pine);
         color: var(--fd-on-pine);
         border-right: 1px solid color-mix(in srgb, var(--fd-on-pine) 8%, transparent);
@@ -273,28 +287,34 @@ interface NavGroup {
       }
       .group-label {
         padding: 14px 10px 5px;
-        font-size: 0.68rem;
+        font-size: 0.78rem;
         font-weight: 500;
         letter-spacing: 0.02em;
-        color: color-mix(in srgb, var(--fd-on-pine) 46%, transparent);
+        color: color-mix(in srgb, var(--fd-on-pine) 82%, transparent);
       }
       .nav a {
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 8px 10px;
-        border-radius: 9px;
-        font-size: 0.86rem;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 0.94rem;
         font-weight: 500;
         text-decoration: none;
-        color: var(--fd-on-pine-soft);
-        transition: background 0.15s ease, color 0.15s ease;
+        color: var(--fd-on-pine);
+        transition:
+          background 0.15s ease,
+          color 0.15s ease;
       }
       .nav a mat-icon {
-        font-size: 19px;
-        width: 19px;
-        height: 19px;
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
         opacity: 0.9;
+      }
+      .nav a:focus-visible {
+        outline: 2px solid #ffcf73;
+        outline-offset: -2px;
       }
       .nav a:hover {
         background: color-mix(in srgb, var(--fd-on-pine) 8%, transparent);
@@ -303,20 +323,23 @@ interface NavGroup {
       .nav a.active {
         background: var(--fd-on-pine);
         color: var(--fd-pine);
+        font-weight: 600;
       }
 
       .spine-foot {
+        margin-top: auto;
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding-top: 14px;
+        align-items: stretch;
+        gap: 4px;
+        padding: 14px 8px 6px;
         border-top: 1px solid color-mix(in srgb, var(--fd-on-pine) 14%, transparent);
       }
       .who {
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 0 8px;
+        padding: 0;
         min-width: 0;
       }
       .avatar {
@@ -351,8 +374,8 @@ interface NavGroup {
       }
       .who-text small {
         display: block;
-        font-size: 0.68rem;
-        color: var(--fd-on-pine-soft);
+        font-size: 0.78rem;
+        color: var(--fd-on-pine);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -360,9 +383,10 @@ interface NavGroup {
       .foot-actions {
         display: flex;
         gap: 2px;
+        margin-left: auto;
       }
       .foot-actions .mat-mdc-icon-button {
-        color: var(--fd-on-pine-soft);
+        color: var(--fd-on-pine);
       }
       /* The footer buttons sit under 19px nav icons; the Material default
          (24px) made them look oversized next to the menu. */
@@ -380,9 +404,9 @@ interface NavGroup {
       }
       .content {
         width: 100%;
-        max-width: 1200px;
+        max-width: 1160px;
         margin: 0 auto;
-        padding: 34px 38px 56px;
+        padding: 34px 30px 64px;
         flex: 1;
       }
       .topbar {
@@ -390,47 +414,36 @@ interface NavGroup {
       }
       .page-head {
         display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        margin: 0 0 22px;
+        padding-bottom: 26px;
         align-items: center;
-        gap: 22px;
-        margin: 0 0 26px;
+        border-bottom: 1px dashed var(--fd-line);
       }
       .page-head h1 {
         margin: 0;
-        font-size: clamp(1.8rem, 2.3vw, 2.35rem);
+        font-size: clamp(2rem, 2.6vw, 2.5rem);
         font-weight: 600;
         letter-spacing: -0.035em;
         line-height: 1.05;
       }
-      .page-purpose {
-        margin: -18px 0 22px;
-        font-size: 0.88rem;
+      .page-date {
+        margin: 6px 0 0;
+        font-size: 0.82rem;
         color: var(--fd-ink-soft);
-      }
-      @media (max-width: 860px) {
-        .page-purpose {
-          margin: -8px 0 16px;
-        }
       }
       .head-action {
         flex: none;
+        border-radius: 32px;
+        min-height: 44px;
+      }
+      .head-action.starting {
+        display: none;
       }
       .head-action mat-icon {
         margin-right: 4px;
-      }
-      .rule {
-        flex: 1;
-        align-self: center;
-        height: 7px;
-        border-bottom: 1px solid var(--fd-line-strong);
-        background-image: repeating-linear-gradient(
-          to right,
-          var(--fd-line-strong) 0 1px,
-          transparent 1px 14px
-        );
-        background-size: 100% 4px;
-        background-position: left bottom;
-        background-repeat: no-repeat;
-        opacity: 0.75;
       }
       .dock {
         display: none;
@@ -440,6 +453,17 @@ interface NavGroup {
         display: none;
       }
 
+      @media (min-width: 861px) and (max-width: 1150px) {
+        .shell {
+          grid-template-columns: 177px minmax(0, 1fr);
+        }
+        .spine {
+          padding-inline: 10px;
+        }
+        .content {
+          padding: 24px 18px 54px;
+        }
+      }
       @media (max-width: 860px) {
         .shell {
           grid-template-columns: 1fr;
@@ -456,9 +480,12 @@ interface NavGroup {
           justify-content: space-between;
           padding: 10px 14px;
           background: var(--fd-bg);
-          border-bottom: 1px solid var(--fd-line);
+          max-width: 660px;
+          width: 100%;
+          margin: 0 auto;
         }
         .topbar .brand {
+          align-self: center;
           padding: 0;
         }
         .topbar .brand img {
@@ -468,6 +495,13 @@ interface NavGroup {
              down to put the glyph centre on the icon centre. */
           margin-top: 6px;
           margin-bottom: -3px;
+        }
+        .topbar-actions button {
+          border: 1px solid var(--fd-line);
+          background: var(--fd-surface);
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
         }
         .topbar-actions {
           display: flex;
@@ -479,23 +513,23 @@ interface NavGroup {
           height: 19px;
         }
         .content {
-          padding: 20px 14px 104px;
+          padding: 12px 16px calc(92px + env(safe-area-inset-bottom));
+          max-width: 660px;
         }
         .page-head {
-          margin-bottom: 18px;
+          margin-bottom: 14px;
+          padding: 0;
+          border: none;
+          flex-wrap: wrap;
           gap: 12px;
           min-height: 44px;
         }
         .page-head h1 {
           flex: 1 1 auto;
-          font-size: 1.65rem;
+          font-size: 1.875rem;
           letter-spacing: -0.03em;
         }
-        /* On a phone the decorative rule is squeezed into a 78px stub between
-           the title and the action, which reads as clutter and leaves the
-           button jammed against the title. Drop it and let space-between do
-           the separating. */
-        .page-head .rule {
+        .overview .head-action {
           display: none;
         }
         .head-action {
@@ -505,17 +539,20 @@ interface NavGroup {
         }
         .dock {
           position: fixed;
-          left: 0;
-          right: 0;
-          bottom: 0;
+          left: 50%;
+          transform: translateX(-50%);
+          width: min(460px, calc(100% - 24px));
+          bottom: calc(10px + env(safe-area-inset-bottom));
           z-index: 20;
           display: grid;
           grid-template-columns: repeat(5, minmax(0, 1fr));
-          align-items: end;
+          align-items: center;
           gap: 2px;
-          padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
-          background: var(--fd-surface);
-          border-top: 1px solid var(--fd-line);
+          padding: 8px 10px;
+          border-radius: 30px;
+          background: #143628;
+          color: var(--fd-on-pine);
+          box-shadow: 0 10px 30px color-mix(in srgb, var(--fd-pine-deep) 35%, transparent);
         }
         /* Five slots, nothing off-screen. The old row scrolled 611px inside
            375px with no affordance, so four destinations were invisible. */
@@ -524,29 +561,36 @@ interface NavGroup {
           flex-direction: column;
           align-items: center;
           gap: 3px;
-          padding: 7px 2px 5px;
+          padding: 4px 0;
+          min-height: 50px;
           border-radius: 10px;
-          font-size: 0.64rem;
+          font-size: clamp(10px, 3vw, 12px);
           font-weight: 500;
           text-decoration: none;
           white-space: nowrap;
-          color: var(--fd-ink-soft);
+          color: var(--fd-on-pine);
         }
         .dock a mat-icon {
           font-size: 22px;
           width: 22px;
           height: 22px;
         }
+        .dock a:focus-visible,
+        .dock button:focus-visible,
+        .nav a:focus-visible {
+          outline: 2px solid #ffcf73;
+        }
         .dock a.active {
-          color: var(--fd-ink);
-          background: var(--fd-surface-2);
+          color: #ffcf73;
+          background: transparent;
           font-weight: 600;
         }
         .dock-add {
           justify-self: center;
-          width: 46px;
-          height: 46px;
-          margin-bottom: 2px;
+          width: 50px;
+          height: 50px;
+          border: none;
+          cursor: pointer;
         }
         /* The shared ".dock a" and ".dock a mat-icon" rules (0,2,0 and 0,2,1)
            outrank the single-class rules above and below them. That padding,
@@ -554,18 +598,18 @@ interface NavGroup {
            glyph sat 2px below the circle's centre and 12px off its sides.
            Re-stating the overrides with the same or higher specificity keeps
            the plus centred and the circle round on every screen size. */
-        .dock a.dock-add {
+        .dock .dock-add {
           display: flex;
           align-items: center;
           justify-content: center;
           padding: 0;
           gap: 0;
           border-radius: 50%;
-          background: var(--fd-pine);
-          color: var(--fd-on-pine);
+          background: #efb94f;
+          color: var(--fd-pine-deep);
           line-height: 1;
         }
-        .dock a.dock-add mat-icon {
+        .dock .dock-add mat-icon {
           display: block;
           font-size: 26px;
           width: 26px;
@@ -577,13 +621,14 @@ interface NavGroup {
           flex-direction: column;
           align-items: center;
           gap: 3px;
-          padding: 7px 2px 5px;
+          padding: 4px 0;
+          min-height: 50px;
           border: 0;
           border-radius: 10px;
           background: transparent;
-          color: var(--fd-ink-soft);
+          color: var(--fd-on-pine);
           font: inherit;
-          font-size: 0.64rem;
+          font-size: clamp(10px, 3vw, 12px);
           font-weight: 500;
           cursor: pointer;
         }
@@ -605,13 +650,15 @@ interface NavGroup {
           position: fixed;
           left: 0;
           right: 0;
-          bottom: 0;
+          bottom: calc(86px + env(safe-area-inset-bottom));
+          max-height: calc(100dvh - 110px - env(safe-area-inset-bottom));
+          overflow: auto;
           z-index: 31;
           display: grid;
           gap: 10px;
           padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
-          border-top-left-radius: 18px;
-          border-top-right-radius: 18px;
+          border-radius: 18px;
+          margin: 0 12px;
           background: var(--fd-surface);
           box-shadow: 0 -18px 48px color-mix(in srgb, var(--fd-pine-deep) 26%, transparent);
         }
@@ -638,7 +685,7 @@ interface NavGroup {
           background: transparent;
           color: var(--fd-ink);
           font: inherit;
-          font-size: 0.88rem;
+          font-size: 0.94rem;
           text-align: left;
           text-decoration: none;
           cursor: pointer;
@@ -753,24 +800,48 @@ export class Shell implements OnDestroy {
     {
       label: 'Money',
       items: [
-        { path: '/transactions', label: 'Transactions', short: 'Ledger', icon: 'receipt_long', exact: false },
+        {
+          path: '/transactions',
+          label: 'Transactions',
+          short: 'Ledger',
+          icon: 'receipt_long',
+          exact: false,
+        },
         { path: '/accounts', label: 'Accounts', icon: 'account_balance_wallet', exact: false },
         { path: '/budgets', label: 'Budgets', icon: 'pie_chart', exact: false },
         { path: '/recurring', label: 'Recurring', icon: 'autorenew', exact: false },
-        { path: '/subscriptions', label: 'Subscriptions', short: 'Subs', icon: 'subscriptions', exact: false },
+        {
+          path: '/subscriptions',
+          label: 'Subscriptions',
+          short: 'Subs',
+          icon: 'subscriptions',
+          exact: false,
+        },
       ],
     },
     {
       label: 'Growth',
       items: [
-        { path: '/investments', label: 'Investments', short: 'Invest', icon: 'trending_up', exact: false },
+        {
+          path: '/investments',
+          label: 'Investments',
+          short: 'Invest',
+          icon: 'trending_up',
+          exact: false,
+        },
         { path: '/goals', label: 'Goals', icon: 'flag', exact: false },
       ],
     },
     {
       label: 'Tools',
       items: [
-        { path: '/currencies', label: 'Currencies', short: 'Rates', icon: 'currency_exchange', exact: false },
+        {
+          path: '/currencies',
+          label: 'Currencies',
+          short: 'Rates',
+          icon: 'currency_exchange',
+          exact: false,
+        },
       ],
     },
   ];
@@ -795,26 +866,21 @@ export class Shell implements OnDestroy {
 
   readonly moreOpen = signal(false);
   readonly section = signal('Overview');
-
-  /** One plain-language line under the page title, permanent on every screen. */
-  private readonly purposes: Record<string, string> = {
-    Overview: 'Your whole money picture at a glance.',
-    Transactions: 'Every rupiah in and out, in one list.',
-    Accounts: 'Where your money lives.',
-    Budgets: 'A monthly limit per category.',
-    Recurring: 'Bills that repeat, tracked for you.',
-    Subscriptions: 'Renewals to watch.',
-    Investments: 'What you hold beyond cash.',
-    Goals: 'Save toward a target.',
-    Currencies: "Today's exchange rates.",
-  };
-
-  readonly purpose = computed(() => this.purposes[this.section()] ?? '');
+  /** Today's line under the page title, as in the design mock. */
+  readonly today = new Date().toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
   ngOnInit(): void {
     this.section.set(this.sectionFor(this.router.url));
     this.router.events
-      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe((e) => {
         this.section.set(this.sectionFor(e.urlAfterRedirects));
         // A row taken off the screen by an undo offer is only deleted once
@@ -826,8 +892,11 @@ export class Shell implements OnDestroy {
 
   private sectionFor(url: string): string {
     const path = url.split(/[?#]/)[0];
+    if (path === '/settings') return 'Settings';
     for (const item of this.flatNav) {
-      if (item.exact ? path === item.path : path === item.path || path.startsWith(item.path + '/')) {
+      if (
+        item.exact ? path === item.path : path === item.path || path.startsWith(item.path + '/')
+      ) {
         return item.label;
       }
     }

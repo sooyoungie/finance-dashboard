@@ -1,5 +1,7 @@
+import {DatePipe} from '@angular/common';
+import {TransactionsApi} from '../../core/api/transactions.api';
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -7,7 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { AccountsApi } from '../../core/api/accounts.api';
-import { Account, AccountType } from '../../core/api/api.models';
+import { Account, AccountType, Transaction } from '../../core/api/api.models';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
 import { MoneyInput } from '../../shared/money-input'
 import { PageState } from '../../shared/page-state';
@@ -26,6 +28,7 @@ import {
 @Component({
   selector: 'app-accounts',
   imports: [
+    DatePipe, RouterLink,
     FormsModule,
     MatButtonModule,
     MatCardModule,
@@ -156,6 +159,9 @@ import {
       </section>
       }
 
+      <div class="account-grid" [class.with-activity]="accounts().length && !viewState() && !formOpen()">
+      <div class="page">
+      @if (!viewState() && accounts().length) {
       <div class="total-band">
         <div>
           <span class="t-label">Total balance</span>
@@ -164,6 +170,7 @@ import {
         <span class="t-count">{{ accounts().length }} {{ accounts().length === 1 ? 'account' : 'accounts' }}</span>
       </div>
 
+      }
       <div class="cards">
         @if (viewState(); as state) {
           <mat-card>
@@ -193,7 +200,8 @@ import {
               }
             </span>
             <div class="acc-name">
-              <span class="acc-name-text">{{ account.name }}</span>
+              <button class="acc-name-text" type="button" [attr.aria-pressed]="chosen()?.id === account.id"
+                (click)="selectActivity(account.id)">{{ account.name }}</button>
               <span class="pill" [class.credit]="account.type === 'credit_card'">{{ label(account.type) }}</span>
             </div>
             <strong
@@ -229,6 +237,31 @@ import {
           <span class="add-copy"><b>Add an account</b><small>Bank, wallet, card or cash</small></span>
         </button>
       </div>
+      </div>
+      @if (accounts().length && !viewState() && !formOpen()) {
+        <section class="activity" aria-label="Account activity">
+          <header>
+            <h2>{{ chosen() ? chosen()?.name + ' activity' : 'Recent transactions' }}</h2>
+            <a routerLink="/transactions" [queryParams]="{accountId:chosen()?.id}">Ledger ›</a>
+          </header>
+          @if (chosen()) {
+            <button mat-button type="button" (click)="selectActivity('')">All accounts</button>
+          }
+          @if (activityError()) {
+            <button mat-button type="button" (click)="refresh.update(increment)">Activity unavailable. Try again</button>
+          } @else if (activity(); as rows) {
+            @for (tx of rows; track tx.id) {
+              <div class="entry">
+                <span>{{ tx.note || tx.category?.name || 'Transfer' }}
+                  <small>{{ tx.occurredOn | date:'d MMM' }} · {{ tx.account.name }}{{ tx.toAccount ? ' → ' + tx.toAccount.name : '' }}</small>
+                </span>
+                <strong [class.neg]="tx.type === 'expense'">{{ tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : '' }}{{ tx.amountMinor | currencyMinor }}</strong>
+              </div>
+            } @empty { <p class="muted">No transactions yet.</p> }
+          } @else { <p role="status">Loading activity…</p> }
+        </section>
+      }
+      </div>
     </div>
   `,
   styles: [
@@ -238,6 +271,22 @@ import {
         flex-direction: column;
         gap: 1rem;
       }
+      .account-grid {display:grid;gap:20px;align-items:start;grid-template-columns:100%}
+      @media(min-width:1100px) {
+        .with-activity {grid-template-columns:minmax(0,1.28fr) minmax(0,1fr)}
+      }
+      .activity {padding:20px;border-radius:20px;border:1px solid var(--fd-line);background:var(--fd-surface);overflow-wrap:anywhere;scroll-margin:80px}
+      .activity header,.entry {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+      .activity h2 {font:650 22px/1.15 var(--fd-font-display);margin:0;letter-spacing:-.035em}
+      .activity a {flex:none;font-size:14px;font-weight:600;text-decoration:none}
+      .entry {font-size:15px;font-weight:600;border-top:1px solid var(--fd-line);padding:14px 0}
+      .entry small {display:block;color:var(--fd-ink-soft);font-weight:400;margin-top:4px}
+      .entry strong {text-align:right;max-width:48%}
+      .entry .neg {color:var(--fd-brick)}
+      button.acc-name-text {background:none;color:inherit;font:inherit;padding:0;cursor:pointer;border:0;text-align:left}
+      button.acc-name-text::after {content:'';position:absolute;inset:0;border-radius:16px}
+      .acc:has([aria-pressed=true]) {border-color:var(--fd-good);background:var(--fd-surface-2)}
+      .acc .kebab {z-index:1}
       /* ---------- List: a ledger, not a wall of cards ---------- */
       .total-band {
         display: flex;
@@ -682,6 +731,18 @@ import {
 })
 export class Accounts implements OnDestroy {
   private readonly api = inject(AccountsApi);
+  private readonly ledger = inject(TransactionsApi);
+  readonly selectedAccount = signal('');
+  readonly chosen = computed(() => this.accounts().find(a=>a.id===this.selectedAccount()));
+  readonly activity = signal<Transaction[] | null>(null);
+  readonly activityError = signal(false);
+  readonly refresh = signal(0);
+  readonly increment = (n:number) => n+1;
+
+  selectActivity(id:string): void {
+    this.selectedAccount.set(id);
+    if (id && window.innerWidth < 1100) document.querySelector('.activity')?.scrollIntoView({block:'start'});
+  }
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
   private readonly analytics = inject(Analytics);
@@ -747,6 +808,17 @@ export class Accounts implements OnDestroy {
   }
 
   constructor() {
+    effect(cleanup => {
+      if (!this.accounts().length || this.formOpen() || this.viewState()) return;
+      this.refresh();
+      this.activity.set(null);
+      this.activityError.set(false);
+      const request = this.ledger.list({accountId:this.chosen()?.id,limit:5}).subscribe({
+        next: page => this.activity.set(page.items),
+        error: () => this.activityError.set(true),
+      });
+      cleanup(() => request.unsubscribe());
+    });
     this.load();
     if (this.route.snapshot.queryParamMap.get('add')) {
       // Sent here from a screen that needs an account first (transactions):

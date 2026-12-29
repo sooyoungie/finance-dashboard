@@ -1,3 +1,4 @@
+import { Spending, localMonth } from '../../shared/spending';
 import { Component, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -21,6 +22,7 @@ import { FirstHint } from '../../shared/first-hint';
 @Component({
   selector: 'app-budgets',
   imports: [
+    Spending,
     FormsModule,
     MatButtonModule,
     MatCardModule,
@@ -41,6 +43,8 @@ import { FirstHint } from '../../shared/first-hint';
           A budget is a monthly limit for one category. It warns you before the limit is reached.
         </fd-first-hint>
       }
+      <div class="budget-grid">
+      <div class="page">
       <mat-card>
         <mat-card-header>
           <mat-card-title>Monthly budgets</mat-card-title>
@@ -139,6 +143,9 @@ import { FirstHint } from '../../shared/first-hint';
           }
         </mat-card-content>
       </mat-card>
+      </div>
+      <app-spending [month]="month()" />
+      </div>
     </div>
   `,
   styles: [
@@ -148,6 +155,9 @@ import { FirstHint } from '../../shared/first-hint';
         flex-direction: column;
         gap: 1rem;
       }
+      .budget-grid {display:grid;gap:20px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}
+      .head {flex-wrap:wrap;overflow-wrap:anywhere}
+      @media(max-width:1120px) {.budget-grid {grid-template-columns:100%;gap:14px}}
       .toolbar {
         margin-bottom: 0.5rem;
       }
@@ -274,7 +284,7 @@ export class Budgets implements OnDestroy {
 
   readonly budgets = signal<Budget[]>([]);
   readonly categories = signal<Category[]>([]);
-  readonly month = signal(new Date().toISOString().slice(0, 7));
+  readonly month = signal(localMonth());
   readonly formOpen = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);

@@ -88,10 +88,19 @@ describe('Accounts', () => {
       }),
     ]);
     fixture.detectChanges();
+    http.expectOne(r=>r.url.endsWith('/transactions')).flush({items:[]});
     return { fixture, component: fixture.componentInstance };
   }
 
   afterEach(() => http.verify());
+
+  it('opens activity scoped to the chosen account', () => {
+    const {fixture,component} = make();
+    component.selectedAccount.set('a2');
+    fixture.detectChanges();
+    http.expectOne(r => r.url.endsWith('/transactions') && r.params.get('accountId') === 'a2').flush({items:[]});
+    expect(fixture.nativeElement.querySelector('.activity a').getAttribute('href')).toContain('accountId=a2');
+  });
 
   it('shows a total band and ledger rows with type pills', () => {
     const { fixture } = make();

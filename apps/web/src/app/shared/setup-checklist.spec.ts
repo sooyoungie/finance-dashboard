@@ -3,7 +3,15 @@ import { provideRouter } from '@angular/router';
 import { SetupChecklist } from './setup-checklist';
 import { Onboarding } from '../core/onboarding';
 
-function setup(inputs: { accounts?: unknown[]; transactions?: unknown[]; budgets?: unknown[]; goals?: unknown[]; planUnknown?: boolean; accountUnknown?: boolean; subscriptions?: unknown[] }) {
+function setup(inputs: {
+  accounts?: unknown[];
+  transactions?: unknown[];
+  budgets?: unknown[];
+  goals?: unknown[];
+  planUnknown?: boolean;
+  accountUnknown?: boolean;
+  subscriptions?: unknown[];
+}) {
   const fixture = TestBed.createComponent(SetupChecklist);
   fixture.componentRef.setInput('accounts', inputs.accounts ?? []);
   fixture.componentRef.setInput('transactions', inputs.transactions ?? []);
@@ -28,7 +36,7 @@ describe('SetupChecklist', () => {
 
   it('shows all three steps unchecked for a brand-new user', () => {
     const { el } = setup({});
-    expect(el.textContent).toContain('Set up your ledger');
+    expect(el.querySelector('[aria-label="Set up your ledger"]')).toBeTruthy();
     expect(el.textContent).toContain('0 of 3');
     expect(el.querySelectorAll('li').length).toBe(3);
     expect(el.querySelectorAll('li.done').length).toBe(0);
@@ -36,7 +44,7 @@ describe('SetupChecklist', () => {
 
   it('ticks a step only when the data says it is done', () => {
     const { el } = setup({ accounts: [{ id: '1' }] });
-    expect(el.querySelectorAll('li.done').length).toBe(1);
+    expect(el.querySelectorAll('.filled').length).toBe(1);
     expect(el.textContent).toContain('1 of 3');
   });
 
@@ -48,23 +56,37 @@ describe('SetupChecklist', () => {
     expect(el.textContent).not.toContain('of 3');
   });
 
-  it('hides the action links on finished rows and keeps them on open ones', () => {
+  it('offers just the next action once the account is ready', () => {
     const { el } = setup({ accounts: [{ id: '1' }] });
-    const done = el.querySelector('li.done');
-    expect(done?.querySelector('a')).toBeNull();
-    const open = el.querySelector('li:not(.done)');
-    expect(open?.querySelector('a')).not.toBeNull();
+    expect(el.querySelectorAll('a').length).toBe(1);
+    expect(el.querySelector('.go')?.getAttribute('href')).toBe('/transactions?add=1');
+    expect(el.querySelector('h2')?.textContent).toContain('Record a transaction');
+  });
+
+  it('offers a budget and a goal after a first transaction', () => {
+    const { el } = setup({ accounts: [{}], transactions: [{}] });
+    expect(el.querySelectorAll('.filled').length).toBe(2);
+    expect(el.querySelector('.go')?.getAttribute('href')).toBe('/budgets');
+    expect(el.querySelector('.alt')?.getAttribute('href')).toBe('/goals');
   });
 
   it('collapses to all done when a budget or a goal exists', () => {
-    const { el } = setup({ accounts: [{ id: '1' }], transactions: [{ id: '1' }], goals: [{ id: '1' }] });
-    expect(el.querySelectorAll('li.done').length).toBe(3);
+    const { el } = setup({
+      accounts: [{ id: '1' }],
+      transactions: [{ id: '1' }],
+      goals: [{ id: '1' }],
+    });
+    expect(el.querySelectorAll('.filled').length).toBe(3);
     expect(el.textContent).toContain('All set');
   });
 
   it('counts a budget or a goal as the third step', () => {
-    const { el } = setup({ accounts: [{ id: '1' }], transactions: [{ id: '1' }], budgets: [{ id: '1' }] });
-    expect(el.querySelectorAll('li.done').length).toBe(3);
+    const { el } = setup({
+      accounts: [{ id: '1' }],
+      transactions: [{ id: '1' }],
+      budgets: [{ id: '1' }],
+    });
+    expect(el.querySelectorAll('.filled').length).toBe(3);
   });
 
   it('removes itself when every step is done', () => {
@@ -81,10 +103,13 @@ describe('SetupChecklist', () => {
   });
 
   it('puts the unfinished step matching the goal first', () => {
-    localStorage.setItem('fd.onboarding', JSON.stringify({ dismissed: false, goal: 'save', hintsSeen: [] }));
+    localStorage.setItem(
+      'fd.onboarding',
+      JSON.stringify({ dismissed: false, goal: 'save', hintsSeen: [] }),
+    );
     const { el } = setup({ accounts: [{ id: '1' }] });
-    const first = el.querySelector('li:not(.done) .t');
-    expect(first?.textContent).toContain('Set one budget or goal');
+    const first = el.querySelector('h2');
+    expect(first?.textContent).toContain('Choose a savings goal');
   });
 
   it('puts the account first for every goal while no account exists', () => {
@@ -102,9 +127,9 @@ describe('SetupChecklist', () => {
       JSON.stringify({ dismissed: false, goal: 'bills', hintsSeen: [] }),
     );
     const { el } = setup({ accounts: [{ id: '1' }] });
-    const first = el.querySelector('li:not(.done) .t');
+    const first = el.querySelector('h2');
     expect(first?.textContent).toContain('Add a subscription');
-    const link = el.querySelector('li:not(.done) a');
+    const link = el.querySelector('.go');
     expect(link?.getAttribute('href')).toContain('/subscriptions');
   });
 

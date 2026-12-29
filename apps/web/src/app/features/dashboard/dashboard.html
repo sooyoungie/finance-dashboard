@@ -1,0 +1,486 @@
+@if (broke()) {
+  <fd-page-state
+    kind="error"
+    title="Overview did not load"
+    message="Your numbers have not changed."
+    (retry)="load()"
+  />
+} @else {
+  <div class="grid" [class.single]="compact() && !hasSide()">
+    <div class="col">
+      <section class="answer hero" [class.start]="noAccounts()">
+        @if (loading().accounts) {
+          <p role="status">Loading your accounts…</p>
+        } @else if (failed.accounts) {
+          @if (accounts().length) {
+            Last known balance
+            <strong class="answer-value">{{ totalBalance() | currencyMinor }}</strong>
+          } @else {
+            Your balance is unavailable.
+          }
+          <button type="button" (click)="load()">Try again</button>
+        } @else if (noAccounts()) {
+          <svg viewBox="0 0 284 132" aria-hidden="true">
+            <g fill="none" stroke="#a4c1a3" stroke-width="1" opacity=".5">
+              @for (i of strokes.slice(0, 16); track i) {
+                <ellipse
+                  cx="138"
+                  cy="98"
+                  [attr.rx]="49 + i * 5.7"
+                  [attr.ry]="12 + i * 1.55"
+                  transform="rotate(-8 138 98)"
+                />
+              }
+            </g>
+            <g transform="rotate(-15 120 69)">
+              <rect x="65" y="18" width="122" height="80" rx="12" fill="#accfdf" />
+              <path fill="#315c67" d="M65 34h122v12H65z" />
+            </g>
+            <g transform="rotate(10 166 68)">
+              <rect x="102" y="23" width="122" height="80" rx="12" fill="#efb94f" />
+              <rect x="116" y="38" width="22" height="16" rx="4" fill="#fae4a8" stroke="#937538" />
+              <path stroke="#937538" d="M123 38v16m8-16v16m-15-8h22" />
+              <path
+                stroke="#6b4e19"
+                stroke-linecap="round"
+                stroke-width="3"
+                d="M117 79h43m-43 9h27"
+              />
+              <circle cx="201" cy="81" r="13" fill="#17382a" />
+              <path
+                stroke="#ffecb2"
+                stroke-linecap="round"
+                stroke-width="2"
+                d="M195 81h12m-6-6v12"
+              />
+            </g>
+          </svg>
+          <h2>Your starting balance</h2>
+          <p>Start with a bank account, an e-wallet or cash. A zero balance is fine.</p>
+          <a class="hero-action" routerLink="/accounts" [queryParams]="{ add: 1 }"
+            >Add an account</a
+          >
+        } @else {
+          <ng-container [ngTemplateOutlet]="pattern" [ngTemplateOutletContext]="{ $implicit: 0 }" />
+          @if (accounts().length === 1) {
+            <a
+              routerLink="/transactions"
+              [queryParams]="{ accountId: accounts()[0].id }"
+              [attr.aria-label]="'View activity for ' + accounts()[0].name"
+            >
+              {{ accounts()[0].name }} · {{ accountTypes[accounts()[0].type] }}
+            </a>
+          } @else {
+            Total balance · {{ accounts().length }} accounts
+          }
+          <strong class="answer-value" [class.negative]="totalBalance() < 0">
+            <span>Rp</span> {{ fmt(totalBalance()) }}
+          </strong>
+          @if (compact()) {
+            <div class="balance-note">
+              {{
+                !loading().recent && !failed.recent && !recent().length
+                  ? 'Opening balance'
+                  : 'Current balance'
+              }}
+              <b>1 account</b>
+            </div>
+          } @else if (failed.summary) {
+            <button type="button" (click)="load()">Monthly totals unavailable. Try again</button>
+          } @else if (loading().summary) {
+            <p>Loading monthly totals…</p>
+          } @else {
+            <dl class="flows">
+              @for (stat of monthStats(); track stat.label) {
+                <div>
+                  <dt>{{ stat.label }} this month</dt>
+                  <dd>
+                    {{ stat.label === 'Expenses' && num(stat.value) > 0 ? '−' : ''
+                    }}{{ stat.value | currencyMinor }}
+                  </dd>
+                </div>
+              }
+            </dl>
+          }
+        }
+      </section>
+
+      @if (compact() && recent().length && !failed.recent && !loading().recent) {
+        <ng-container [ngTemplateOutlet]="activity" />
+      }
+
+      @if (!onboarding.state().dismissed) {
+        <fd-setup-checklist
+          [firstCategory]="firstExpense() ? recent()[0].category?.name : null"
+          [accounts]="accounts()"
+          [transactions]="recent()"
+          [budgets]="budgets()"
+          [goals]="goals()"
+          [accountUnknown]="loading().accounts || failed.accounts"
+          [activityUnknown]="loading().recent || failed.recent"
+          [planUnknown]="loading().budgets || failed.budgets || loading().goals || failed.goals"
+          [subscriptionUnknown]="loading().subscriptions || failed.subscriptions"
+          [subscriptions]="subscriptions()"
+          (dismiss)="onboarding.dismiss()"
+        />
+      }
+      @if (failed.goals || (compact() && failed.summary)) {
+        <button type="button" (click)="load()">Some information could not load. Try again</button>
+      }
+      @if (failed.categories) {
+        <fd-page-state kind="error" title="Spending did not load" (retry)="load()" />
+      } @else if (
+        !loading().categories &&
+        (!compact() ||
+          spendCategories().length > 1 ||
+          (spendCategories().length && !firstExpense()))
+      ) {
+        <app-spending [totals]="spendCategories()" [month]="monthRange.from.slice(0, 7)" />
+      }
+      @if (!compact() || failed.recent) {
+        <ng-container [ngTemplateOutlet]="activity" />
+      }
+    </div>
+
+    @if (hasSide()) {
+      <div class="col">
+        @if (accounts().length > 1 && !failed.accounts && !loading().accounts) {
+          <section class="panel accounts-card">
+            <header>
+              <h2>Accounts</h2>
+              <a class="account-more" routerLink="/accounts">
+                @if (hiddenAccountCount()) {
+                  {{ hiddenAccountCount() }} more account{{ hiddenAccountCount() === 1 ? '' : 's' }}
+                } @else {
+                  List view
+                }
+                <span aria-hidden="true">›</span>
+              </a>
+            </header>
+            @for (account of previewAccounts(); track account.id; let last = $last) {
+              <a class="bank" routerLink="/transactions" [queryParams]="{ accountId: account.id }">
+                <ng-container
+                  [ngTemplateOutlet]="pattern"
+                  [ngTemplateOutletContext]="{ $implicit: $index + 1 }"
+                />
+                <span>{{ account.name }}</span>
+                <b>{{ account.balanceMinor | currencyMinor: account.currency }}</b>
+                @if (last) {
+                  <small>{{ accountTypes[account.type] }}　›</small>
+                }
+              </a>
+            }
+          </section>
+        }
+        @if (overdrawn().length && !failed.accounts) {
+          <div class="panel expense">
+            @for (account of overdrawn(); track account.id) {
+              <div>{{ account.name }} is overdrawn</div>
+            }
+          </div>
+        }
+        @if (failed.subscriptions) {
+          <fd-page-state kind="error" title="Bills did not load" (retry)="load()" />
+        } @else if (!loading().subscriptions && (!compact() || agenda().length)) {
+          <section class="panel bills-card">
+            <header>
+              <h2>Next 7 days</h2>
+              <a routerLink="/subscriptions">Calendar <span aria-hidden="true">›</span></a>
+            </header>
+            @if (billDay()) {
+              <button type="button" (click)="billDay.set('')">Show all dates</button>
+            }
+            @for (s of visibleBills(); track s.id) {
+              <div class="item">
+                <button
+                  class="datebox"
+                  type="button"
+                  [attr.aria-label]="'Filter bills due ' + s.nextPaymentOn"
+                  [attr.aria-pressed]="billDay() === s.nextPaymentOn"
+                  (click)="billDay.set(billDay() ? '' : s.nextPaymentOn)"
+                >
+                  {{ s.nextPaymentOn | date: 'd'
+                  }}<small>{{ s.nextPaymentOn | date: 'MMM' }}</small>
+                </button>
+                <a
+                  class="bill"
+                  routerLink="/transactions"
+                  [queryParams]="{
+                    type: 'expense',
+                    accountId: s.accountId,
+                    categoryId: s.categoryId,
+                    q: s.accountId || s.categoryId ? null : s.name,
+                  }"
+                  [attr.aria-label]="'View related expenses for ' + s.name"
+                >
+                  <span
+                    >{{ s.name
+                    }}<small
+                      >{{ s.accountName || 'No account yet' }} · {{ frequency(s) }}</small
+                    ></span
+                  >
+                  <b
+                    >{{ s.amountMinor | currencyMinor: s.currency }}
+                    <small>{{
+                      s.daysUntil === 0
+                        ? 'Today'
+                        : s.daysUntil === 1
+                          ? 'Tomorrow'
+                          : 'In ' + s.daysUntil + ' days'
+                    }}</small>
+                  </b>
+                  <span aria-hidden="true">›</span>
+                </a>
+              </div>
+            } @empty {
+              <p class="muted">No bills due in the next 7 days.</p>
+            }
+          </section>
+        }
+        @if (failed.budgets) {
+          <fd-page-state kind="error" title="Budgets did not load" (retry)="load()" />
+        } @else if (!loading().budgets && featuredBudget(); as budget) {
+          <section class="panel budget-card">
+            <header>
+              <h2>{{ budget.categoryName }} budget</h2>
+              <a routerLink="/budgets">All budgets <span aria-hidden="true">›</span></a>
+            </header>
+            <div class="budget-line" [class.expense]="budget.overLimit">
+              <strong
+                >{{ absolute(num(budget.remainingMinor)) | currencyMinor }}
+                {{ budget.overLimit ? 'over' : 'left' }}</strong
+              >
+              <b>{{ budget.percentUsed }}%</b>
+            </div>
+            <div class="meter">
+              <i [style.width.%]="clamp(budget.percentUsed)" [class.over]="budget.overLimit"></i>
+            </div>
+            <small
+              >{{ budget.spentMinor | currencyMinor }} spent of
+              {{ budget.limitMinor | currencyMinor }}</small
+            >
+            @for (other of watchedBudgets().slice(1); track other.id) {
+              <a class="item" routerLink="/budgets"
+                >{{ other.categoryName }} <b>{{ other.percentUsed }}% used</b></a
+              >
+            }
+          </section>
+        }
+      </div>
+    }
+  </div>
+
+  <ng-template #activity>
+    <section class="panel recent" [class.first-entry]="compact()">
+      <header>
+        <h2>
+          {{
+            firstExpense() ? (monthRange.from | date: 'MMMM') + ' spending' : 'Recent transactions'
+          }}
+        </h2>
+        <a
+          routerLink="/transactions"
+          [queryParams]="
+            firstExpense()
+              ? {
+                  categoryId: recent()[0].categoryId,
+                  type: 'expense',
+                  from: monthRange.from,
+                  to: monthRange.to,
+                }
+              : null
+          "
+        >
+          {{ compact() ? 'Ledger' : 'View all' }} <span aria-hidden="true">›</span>
+        </a>
+      </header>
+      @if (loading().recent) {
+        <p>Loading recent activity…</p>
+      } @else if (failed.recent) {
+        <fd-page-state kind="error" title="Recent activity did not load" (retry)="load()" />
+      } @else {
+        @for (tx of recent().slice(0, 4); track tx.id) {
+          <a
+            class="item"
+            routerLink="/transactions"
+            [queryParams]="{
+              accountId: tx.accountId,
+              categoryId: tx.categoryId,
+              type: tx.type,
+              from: tx.occurredOn.slice(0, 10),
+              to: tx.occurredOn.slice(0, 10),
+            }"
+          >
+            <mat-icon aria-hidden="true">{{ txIcon(tx) }}</mat-icon>
+            <span
+              >{{
+                tx.note ||
+                  tx.category?.name ||
+                  (tx.type === 'transfer' ? 'Transfer' : 'Uncategorized')
+              }}
+              <small
+                >{{ tx.occurredOn.slice(0, 10) | date: 'd MMM'
+                }}{{ compact() ? '' : ' · ' + tx.account.name
+                }}{{ tx.category ? ' · ' + tx.category.name : '' }}</small
+              >
+            </span>
+            <b [class.income]="tx.type === 'income'" [class.expense]="tx.type === 'expense'">
+              {{ tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''
+              }}{{ tx.amountMinor | currencyMinor }}
+            </b>
+          </a>
+        } @empty {
+          <p class="muted">Add a transaction to see it here.</p>
+        }
+      }
+    </section>
+  </ng-template>
+
+  <ng-template #pattern let-k>
+    <svg
+      class="silk"
+      aria-hidden="true"
+      viewBox="0 0 300 160"
+      preserveAspectRatio="none"
+      fill="none"
+      stroke="currentColor"
+      stroke-width=".85"
+    >
+      @for (i of strokes; track i) {
+        <ellipse
+          [attr.cx]="k ? 221 : 260"
+          [attr.cy]="k ? 140 : 12"
+          [attr.rx]="46 + i * 3.7"
+          [attr.ry]="18 + i * 1.7"
+          [attr.transform]="'rotate(' + (i * 2.5 + k * 41) + (k ? ' 221 140)' : ' 260 12)')"
+        />
+      }
+    </svg>
+  </ng-template>
+  @if (
+    !compact() ||
+    (recent().length && onboarding.state().dismissed) ||
+    failed.insights ||
+    failed.forecast ||
+    failed.cashflow
+  ) {
+    <details class="reports" (toggle)="reportsOpen.set($any($event.target).open)">
+      <summary>
+        Insights, forecast and cashflow{{
+          failed.insights || failed.forecast || failed.cashflow ? ' · Some reports unavailable' : ''
+        }}
+      </summary>
+      @if (reportsOpen()) {
+        <mat-card class="insights-card">
+          <mat-card-header>
+            <mat-card-title>Insights</mat-card-title>
+            <mat-card-subtitle>Compared with last month</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            @if (loading().insights) {
+              <div class="loading-slot slot-insights">
+                <fd-page-state kind="loading" title="Loading insights" rows="60,88,72" />
+              </div>
+            } @else if (failed.insights) {
+              <fd-page-state kind="error" title="Insights did not load" (retry)="load()" />
+            } @else {
+              <div class="deltas">
+                <div class="delta">
+                  <span>Expenses</span>
+                  <strong [class.alert]="(insights()?.monthOverMonth?.expenseChangePct ?? 0) > 0">
+                    {{ delta(insights()?.monthOverMonth?.expenseChangePct) }}
+                  </strong>
+                </div>
+                <div class="delta">
+                  <span>Income</span>
+                  <strong [class.alert]="(insights()?.monthOverMonth?.incomeChangePct ?? 0) < 0">
+                    {{ delta(insights()?.monthOverMonth?.incomeChangePct) }}
+                  </strong>
+                </div>
+              </div>
+
+              @if (insights()?.topCategory; as top) {
+                <p class="top-cat">
+                  Top category
+                  <strong>{{ top.categoryName }}</strong>
+                  <span>{{ top.currentMinor | currencyMinor }}</span>
+                </p>
+              }
+
+              @if (insights()?.unusualCategories?.length) {
+                <p class="label">Higher than usual</p>
+                <ul class="unusual">
+                  @for (item of insights()!.unusualCategories; track item.categoryId) {
+                    <li>
+                      <span class="dot" [style.background]="item.color || '#90a4ae'"></span>
+                      <strong>{{ item.categoryName }}</strong>
+                      <span class="meta">
+                        {{ item.currentMinor | currencyMinor }} vs usual
+                        {{ item.averageMinor | currencyMinor }} (+{{ item.changePct }}%)
+                      </span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted">No unusual spending this month.</p>
+              }
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="wide forecast-card">
+          <mat-card-header>
+            <mat-card-title>Balance forecast</mat-card-title>
+            <mat-card-subtitle>
+              @if (!loading().forecast && !failed.forecast && forecast(); as f) {
+                Next 6 months at {{ f.averageMonthlyNetMinor | currencyMinor }} / month net
+              } @else {
+                Six month projection
+              }
+            </mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            @if (loading().forecast) {
+              <div class="loading-slot slot-chart">
+                <fd-page-state kind="loading" title="Loading forecast" rows="100,92,84,92" />
+              </div>
+            } @else if (failed.forecast) {
+              <fd-page-state kind="error" title="Forecast did not load" (retry)="load()" />
+            } @else if (forecast()?.months?.length) {
+              <div echarts [options]="forecastOption()" class="chart"></div>
+            } @else {
+              <p class="muted">Add a few months of transactions and the projection appears here.</p>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="wide cashflow-card">
+          <mat-card-header>
+            <mat-card-title>Six month cashflow</mat-card-title>
+            <mat-card-subtitle>Where the money moved</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            @if (loading().cashflow) {
+              <div class="loading-slot slot-chart">
+                <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
+              </div>
+            } @else if (failed.cashflow) {
+              <fd-page-state
+                kind="error"
+                title="Cashflow did not load"
+                message="The report server did not answer, so no chart is drawn from missing data."
+                (retry)="load()"
+              />
+            } @else {
+              @if (cashflow().some(hasFlow)) {
+                <div echarts [options]="barOption()" class="chart"></div>
+              } @else {
+                <p class="muted">Record income or an expense to see your cashflow.</p>
+              }
+            }
+          </mat-card-content>
+        </mat-card>
+      }
+    </details>
+  }
+}

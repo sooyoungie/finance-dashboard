@@ -1,3 +1,4 @@
+import { BillCalendar } from './bill-calendar';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -44,6 +45,7 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
 @Component({
   selector: 'app-subscriptions',
   imports: [
+    BillCalendar,
     DatePipe,
     FormsModule,
     MatButtonModule,
@@ -60,6 +62,9 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
         <fd-first-hint (ack)="onboarding.markHint('subscriptions')">
           A subscription is a recurring charge you can cancel. This page watches renewals.
         </fd-first-hint>
+      }
+      @if (!formOpen() && !loading() && !loadError()) {
+        <app-bill-calendar [bills]="subscriptions()" [(selected)]="selectedDay" />
       }
       <section class="summary">
         <div class="summary-main">
@@ -103,8 +108,9 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
       <div class="layout">
         <section class="list">
           <header class="list-head">
-            <h2>Your subscriptions</h2>
-            <span class="count">{{ subscriptions().length }}</span>
+            <h2>{{ selectedDay() ? (selectedDay() | date:'d MMM y') : 'Your subscriptions' }}</h2>
+            @if (selectedDay()) { <button type="button" mat-button (click)="selectedDay.set('')">Show all</button> }
+            <span class="count">{{ filtered().length }}</span>
           </header>
 
           <div class="cards">
@@ -118,7 +124,7 @@ const KIND_CATEGORIES: Record<ServiceKind, string[]> = {
                 (retry)="load()"
               />
             } @else {
-            @for (sub of subscriptions(); track sub.id) {
+            @for (sub of filtered(); track sub.id) {
               <article
                 class="sub-card"
                 [class.inactive]="!sub.isActive"
@@ -598,6 +604,9 @@ export class Subscriptions implements OnDestroy {
 
   readonly featured = FEATURED_BRANDS;
   readonly subscriptions = signal<Subscription[]>([]);
+  readonly selectedDay = signal('');
+  readonly filtered = computed(() => this.subscriptions().filter(s =>
+    !this.selectedDay() || (s.isActive && s.nextPaymentOn === this.selectedDay())));
   readonly formOpen = signal(false);
   readonly reminders = signal<SubscriptionReminder | null>(null);
   readonly accounts = signal<Account[]>([]);
@@ -650,6 +659,7 @@ export class Subscriptions implements OnDestroy {
    * Bring it into view and put the cursor in the first field.
    */
   openForm(): void {
+    this.selectedDay.set('');
     this.formOpen.set(true);
     setTimeout(() => {
       const panel = document.getElementById('new-subscription');
@@ -809,6 +819,7 @@ export class Subscriptions implements OnDestroy {
   remove(sub: Subscription): void {
     const index = this.subscriptions().indexOf(sub);
     this.subscriptions.set(this.subscriptions().filter((row) => row.id !== sub.id));
+    if (!this.filtered().length) this.selectedDay.set('');
     this.feedback.offer(
       `Deleted the ${sub.name} subscription`,
       () => this.subscriptionsApi.remove(sub.id),

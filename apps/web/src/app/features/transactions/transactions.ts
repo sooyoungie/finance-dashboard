@@ -1,3 +1,4 @@
+import { Spending } from '../../shared/spending';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   Component,
@@ -33,7 +34,7 @@ import { CategoriesApi } from '../../core/api/categories.api';
 import {
   TransactionsApi,
 } from '../../core/api/transactions.api';
-import { skip } from 'rxjs';
+import { skip, tap } from 'rxjs';
 import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
 import { MoneyInput } from '../../shared/money-input';
 import { PageState } from '../../shared/page-state';
@@ -47,6 +48,7 @@ import { FirstHint } from '../../shared/first-hint';
 @Component({
   selector: 'app-transactions',
   imports: [
+    Spending,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -181,9 +183,10 @@ import { FirstHint } from '../../shared/first-hint';
       </mat-card>
       }
 
+      <div class="ledger-grid">
       <mat-card>
         <mat-card-header>
-          <mat-card-title>History</mat-card-title>
+          <mat-card-title>{{ filters.categoryId ? categoryLabel() : filters.accountId ? accountLabel() : filters.type === 'expense' ? 'Expenses' : filters.type === 'income' ? 'Income' : filters.type === 'transfer' ? 'Transfers' : 'All transactions' }}</mat-card-title>
         </mat-card-header>
         <mat-card-content>
           @if (!formOpen() && error()) {
@@ -206,6 +209,15 @@ import { FirstHint } from '../../shared/first-hint';
               }
             </div>
           }
+          <div class="quick" role="group" aria-label="Quick filters">
+            <button type="button" [attr.aria-pressed]="!filters.type && !filters.categoryId && !filters.accountId && !filters.q && !filters.from && !filters.to" (click)="showAll()">All</button>
+            <button type="button" [attr.aria-pressed]="filters.type === 'expense' && !filters.categoryId" (click)="filterExpense('')">Expenses</button>
+            @for (item of expenseChoices(); track item.id) {
+              <button type="button" [attr.aria-pressed]="filters.categoryId === item.id" (click)="filterExpense(item.id)">{{ item.name }}</button>
+            }
+          </div>
+          <details [open]="!!(filters.q || (filters.type && filters.type !== 'expense'))">
+          <summary>{{ filters.from || filters.to ? (filters.from || 'Start') + ' to ' + (filters.to || 'end') : 'Search, type and dates' }}</summary>
           <div class="filters">
             <mat-form-field appearance="outline">
               <mat-label>Search note</mat-label>
@@ -230,6 +242,7 @@ import { FirstHint } from '../../shared/first-hint';
             </mat-form-field>
           </div>
 
+          </details>
           <ul class="list">
             @if (listState(); as state) {
               <fd-page-state
@@ -376,6 +389,8 @@ import { FirstHint } from '../../shared/first-hint';
           }
         </mat-card-content>
       </mat-card>
+      <app-spending [revision]="spendingRevision()" />
+      </div>
 
       <mat-card>
         <mat-card-header>
@@ -483,6 +498,12 @@ import { FirstHint } from '../../shared/first-hint';
         font-size: 0.8rem;
         color: var(--fd-ink-soft);
       }
+      .ledger-grid {display:grid;gap:20px;align-items:start;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr)}
+      .quick {display:flex;flex-wrap:wrap;gap:8px}
+      .quick button {background:none;color:inherit;border:1px solid var(--fd-line);min-height:44px;padding:0 14px;border-radius:25px;cursor:pointer;font:600 14px var(--fd-font-body);overflow-wrap:anywhere}
+      .quick button[aria-pressed=true] {background:color-mix(in srgb,var(--fd-good) 18%,var(--fd-surface));color:var(--mat-sys-primary)}
+      summary {cursor:pointer;color:var(--fd-ink-soft);font-size:14px;min-height:44px;padding:12px 0}
+      @media(max-width:1240px){.ledger-grid {grid-template-columns:100%;gap:14px}}
       .scope { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
       .scope button { background: var(--fd-surface-2); color: var(--fd-ink); min-height: 44px; overflow-wrap: anywhere; }
       .row,
@@ -1140,6 +1161,20 @@ export class Transactions implements OnDestroy {
     this.load();
   }
 
+  readonly expenseChoices = computed(() => this.categories().filter(c=>c.type==='expense'));
+  readonly spendingRevision = signal(0);
+
+  filterExpense(categoryId:string): void {
+    this.filters.type = 'expense';
+    this.filters.categoryId = categoryId;
+    this.applyFilters();
+  }
+
+  showAll(): void {
+    this.filters = { q:'', type:'', from:'', to:'', categoryId:'', accountId:'' };
+    this.applyFilters();
+  }
+
   categoryLabel(): string {
     return this.categories().find(c => c.id === this.filters.categoryId)?.name ?? 'Category';
   }
@@ -1257,7 +1292,7 @@ export class Transactions implements OnDestroy {
     this.total.update((n) => Math.max(0, n - 1));
     this.feedback.offer(
       'Transaction deleted',
-      () => this.txApi.remove(tx.id),
+      () => this.txApi.remove(tx.id).pipe(tap(() => this.spendingRevision.update(n=>n+1))),
       () => {
         const rows = [...this.transactions()];
         rows.splice(Math.max(0, index), 0, tx);
@@ -1451,6 +1486,7 @@ export class Transactions implements OnDestroy {
     reader.onload = () => {
       this.txApi.importCsv(String(reader.result ?? '')).subscribe({
         next: (result) => {
+          this.spendingRevision.update(n=>n+1);
           this.importResult.set(result);
           this.page.set(1);
           this.load();

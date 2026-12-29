@@ -7,10 +7,6 @@ import {
   input,
   output,
 } from '@angular/core';
-import { LowerCasePipe } from '@angular/common';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
 import { Onboarding } from '../core/onboarding';
 
@@ -32,181 +28,163 @@ interface Step {
 @Component({
   selector: 'fd-setup-checklist',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LowerCasePipe, MatButtonModule, MatIconModule, MatCardModule, RouterLink],
+  imports: [RouterLink],
   template: `
-    <mat-card class="setup-card">
-      <mat-card-content>
-        <div class="check-head">
-          <h2>Set up your ledger</h2>
-          <span class="prog" aria-live="polite">{{ paused() ? 'Checking progress' : doneCount() + ' of 3' }}</span>
-        </div>
-        <div
-          class="bar"
-          role="progressbar"
-          [attr.aria-valuenow]="paused() ? null : doneCount()" aria-label="Setup progress"
-          [attr.aria-valuemin]="0"
-          [attr.aria-valuemax]="steps().length"
+    <section aria-label="Set up your ledger">
+      <header>
+        <strong aria-live="polite"
+          >Setup · {{ paused() ? 'Checking progress' : doneCount() + ' of 3' }}</strong
         >
-          <i [style.width.%]="(doneCount() / steps().length) * 100"></i>
-        </div>
-        <ul class="steps">
+        <button type="button" (click)="dismiss.emit()">Hide</button>
+      </header>
+      <div
+        class="track"
+        role="progressbar"
+        aria-label="Setup progress"
+        aria-valuemin="0"
+        aria-valuemax="3"
+        [attr.aria-valuenow]="paused() ? null : doneCount()"
+      >
+        @for (step of steps(); track step.key) {
+          <i [class.filled]="$index < doneCount()"></i>
+        }
+      </div>
+      @if (!accounts().length || paused()) {
+        <ul>
           @for (step of steps(); track step.key) {
-            <li [class.done]="step.done">
-              <span class="box" aria-hidden="true">{{ step.done ? '&#10003;' : '' }}</span>
-              <span class="copy">
-                <span class="t">{{ step.title }}</span>
-                <span class="d">{{ step.detail }}</span>
-              </span>
-              @if (!step.done && !step.unknown && (step.key === 'account' || accounts().length)) {
-                <a class="go" [routerLink]="step.link" [attr.aria-label]="step.title"
-                   [queryParams]="step.key === 'budget' ? null : { add: 1 }">{{ step.linkLabel }}</a>
-              }
+            <li [class.done]="step.done" [class.active]="step === next() && !step.unknown">
+              <span class="check">{{ step.done ? '✓' : step.unknown ? '?' : '' }}</span>
+              <span class="t">{{ step.title }}</span>
             </li>
           }
         </ul>
-        @if (paused()) {
-          <p class="next-line">Progress will update when your data is available.</p>
-        } @else if (next(); as next) {
-          <p class="next-line">
-            Next: <b>{{ next.title | lowercase }}</b> {{ nextTail(next.key) }}
-          </p>
-        } @else {
-          <p class="next-line">All set. The card will hide itself.</p>
+      }
+      @if (next(); as step) {
+        @if (accounts().length && !accountUnknown() && !step.unknown) {
+          <h2>{{ step.title }}</h2>
+          <p>{{ step.detail }}</p>
+          <a
+            class="go"
+            [routerLink]="step.link"
+            [queryParams]="step.key === 'transaction' ? { add: 1 } : null"
+            >{{ step.linkLabel }}</a
+          >
+          @if (step.link === '/budgets' || step.link === '/goals') {
+            <a class="alt" [routerLink]="step.link === '/budgets' ? '/goals' : '/budgets'">
+              {{ step.link === '/budgets' ? 'View goals' : 'View budgets' }}
+            </a>
+          }
         }
-        <button mat-button type="button" class="hide" (click)="dismiss.emit()">Hide</button>
-      </mat-card-content>
-    </mat-card>
+      } @else {
+        <strong>All set</strong>
+      }
+    </section>
   `,
-  styles: [
-    `
-      :host {
-        display: block;
-      }
-      .check-head {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-      }
-      h2 {
-        margin: 0;
-        font-family: var(--fd-font-display);
-        font-size: 1.06rem;
-        font-weight: 600;
-      }
-      .prog {
-        margin-left: auto;
-        font-size: 0.78rem;
-        color: var(--fd-ink-soft);
-        font-variant-numeric: tabular-nums;
-      }
-      .bar {
-        height: 5px;
-        border-radius: 999px;
-        background: var(--fd-surface-2);
-        margin: 10px 0 4px;
-        overflow: hidden;
-      }
-      .bar i {
-        display: block;
-        height: 100%;
-        background: var(--fd-marigold);
-        border-radius: 999px;
-        transition: width 0.25s ease;
-      }
-      .steps {
-        list-style: none;
-        margin: 8px 0 0;
-        padding: 0;
-      }
-      .steps li {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 11px 0;
-        border-top: 1px solid var(--fd-line);
-      }
-      .steps li:first-child {
-        border-top: 0;
-      }
-      .box {
-        width: 22px;
-        height: 22px;
-        flex: none;
-        border-radius: 7px;
-        display: grid;
-        place-items: center;
-        border: 1.5px solid var(--fd-line-strong);
-        color: transparent;
-        font-size: 0.8rem;
-        font-weight: 700;
-      }
-      .steps li.done .box {
-        background: var(--fd-good);
-        border-color: var(--fd-good);
-        color: #fff;
-      }
-      .copy {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-      }
-      .t {
-        font-weight: 600;
-        font-size: 0.92rem;
-      }
-      .d {
-        color: var(--fd-ink-soft);
-        font-size: 0.82rem;
-        margin-top: 1px;
-      }
-      .go {
-        margin-left: auto;
-        font-size: 0.85rem;
-        font-weight: 600;
-        color: var(--fd-pine);
-        white-space: nowrap;
-      }
-      :host-context(.dark) .go {
-        color: var(--fd-marigold);
-      }
-      .steps li.done .t,
-      .steps li.done .d {
-        color: var(--fd-ink-soft);
-      }
-      .next-line {
-        margin: 10px 0 0;
-        font-size: 0.86rem;
-        color: var(--fd-ink-soft);
-      }
-      .next-line b {
-        color: var(--fd-ink);
-      }
-      .hide {
-        margin-top: 6px;
-        padding: 0;
-        font-size: 0.8rem;
-        color: var(--fd-ink-soft);
-        min-width: 0;
-      }
-      @media (max-width: 640px) {
-        .steps li {
-          gap: 8px;
-        }
-        .check-head { flex-wrap: wrap; }
-        .go { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .bar i {
-          transition: none;
-        }
-      }
-    `,
-  ],
+  styles: `
+    section {
+      overflow-wrap: anywhere;
+      padding: 18px;
+      background: var(--fd-surface);
+      border: 1px solid var(--fd-line);
+      border-radius: 20px;
+      font-size: 14px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: -12px 0 -2px;
+    }
+    button {
+      font: 600 13px var(--fd-font-body);
+      color: var(--mat-sys-primary);
+      border: 0;
+      background: none;
+      cursor: pointer;
+      min-width: 44px;
+      min-height: 44px;
+      text-align: right;
+      padding: 0;
+    }
+    .track {
+      display: flex;
+      gap: 5px;
+      margin: 0 0 12px;
+    }
+    i {
+      flex: 1;
+      height: 5px;
+      border-radius: 5px;
+      background: var(--fd-line);
+    }
+    .filled {
+      background: #efb94f;
+    }
+    ul {
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+    li {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      min-height: 20px;
+    }
+    .check {
+      display: grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      flex: none;
+    }
+    .active {
+      font-weight: 600;
+    }
+    .active .check {
+      background: var(--fd-good);
+      border: 2px solid var(--fd-good);
+      box-shadow: inset 0 0 0 3px var(--fd-surface);
+    }
+    h2 {
+      font: 650 22px/1.2 var(--fd-font-display);
+      letter-spacing: -0.035em;
+      margin: 0;
+    }
+    p {
+      margin: 6px 0 13px;
+      line-height: 1.45;
+      color: var(--fd-ink-soft);
+    }
+    a {
+      display: grid;
+      place-items: center;
+      min-height: 46px;
+      font-weight: 650;
+      text-decoration: none;
+      border-radius: 32px;
+    }
+    a:hover,
+    button:hover {
+      text-decoration: underline;
+    }
+    .go {
+      background: var(--mat-sys-primary);
+      color: var(--mat-sys-on-primary);
+    }
+    .alt {
+      margin: 1px 0 -12px;
+    }
+  `,
 })
 export class SetupChecklist {
   readonly onboarding = inject(Onboarding);
 
   /** Data the dashboard already loaded; a null means "not answered yet". */
+  readonly firstCategory = input<string | null>();
   readonly accounts = input.required<unknown[]>();
   readonly transactions = input.required<unknown[]>();
   readonly budgets = input.required<unknown[]>();
@@ -216,12 +194,10 @@ export class SetupChecklist {
   readonly planUnknown = input(false);
   readonly subscriptionUnknown = input(false);
   readonly subscriptions = input<unknown[]>([]);
-  readonly paused = computed(() => this.steps().some(step => step.unknown));
+  readonly paused = computed(() => this.steps().some((step) => step.unknown));
   readonly dismiss = output<void>();
 
-  readonly doneCount = computed(
-    () => this.steps().filter((s) => s.done).length,
-  );
+  readonly doneCount = computed(() => this.steps().filter((s) => s.done).length);
 
   readonly next = computed(() => this.steps().find((s) => !s.done) ?? null);
 
@@ -231,13 +207,16 @@ export class SetupChecklist {
     const budgetsOrGoals = [...this.budgets(), ...this.goals()];
     const goal = this.onboarding.state().goal;
     const bills = goal === 'bills';
+    const saving = goal === 'save';
     const planned = bills ? this.subscriptions().length > 0 : budgetsOrGoals.length > 0;
     const planUnknown = bills ? this.subscriptionUnknown() : !planned && this.planUnknown();
     const steps: Step[] = [
       {
         key: 'account',
         title: this.accountUnknown() ? 'Account status unavailable' : 'Add an account',
-        detail: this.accountUnknown() ? 'Your accounts haven’t loaded yet.' : 'BCA, Cash, GoPay, or anything you use',
+        detail: this.accountUnknown()
+          ? 'Your accounts haven’t loaded yet.'
+          : 'BCA, Cash, GoPay, or anything you use',
         done: !this.accountUnknown() && accounts.length > 0,
         unknown: this.accountUnknown(),
         link: '/accounts',
@@ -246,23 +225,30 @@ export class SetupChecklist {
       {
         key: 'transaction',
         title: 'Record a transaction',
-        detail: 'Money in, out, or between your accounts',
+        detail: 'Enter a purchase or income to see your balance change.',
         done: !this.activityUnknown() && transactions.length > 0,
         unknown: this.activityUnknown(),
         link: '/transactions',
-        linkLabel: 'Add',
+        linkLabel: 'Add transaction',
       },
       {
         key: 'budget',
-        title: goal === 'bills' ? 'Add a subscription' : 'Set one budget or goal',
-        detail:
-          goal === 'bills'
-            ? 'A recurring charge you want to watch'
-            : 'A monthly limit, or a saving target',
+        title: bills
+          ? 'Add a subscription'
+          : saving
+            ? 'Choose a savings goal'
+            : 'Set a budget or goal',
+        detail: bills
+          ? 'Track your next renewal and see upcoming charges.'
+          : saving
+            ? 'Set a target and a date, then follow your progress.'
+            : this.firstCategory()
+              ? 'Set a limit for ' + this.firstCategory() + ' or start saving toward a goal.'
+              : 'Choose a monthly spending limit or a savings target.',
         done: !planUnknown && planned,
         unknown: planUnknown,
         link: bills ? '/subscriptions' : goal === 'save' ? '/goals' : '/budgets',
-        linkLabel: goal === 'bills' ? 'Add' : 'Set',
+        linkLabel: bills ? 'View subscriptions' : saving ? 'View goals' : 'Set a budget',
       },
     ];
     // The goal only reorders. An account always comes first: no transaction
@@ -309,17 +295,4 @@ export class SetupChecklist {
   }
 
   private requested = false;
-
-  nextTail(key: Step['key']): string {
-    switch (key) {
-      case 'account':
-        return 'so your money has a home.';
-      case 'transaction':
-        return 'so Overview starts telling your story.';
-      case 'budget':
-        return this.onboarding.state().goal === 'bills'
-          ? 'so renewals show up on Overview before they hit.'
-          : this.onboarding.state().goal === 'save' ? 'to start tracking a savings target.' : 'so the app can warn you before a limit is reached.';
-    }
-  }
 }
