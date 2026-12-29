@@ -1,9 +1,14 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
+import type { EChartsCoreOption } from 'echarts/core';
 import { CategoryTotal } from '../core/api/api.models';
 import { ReportsApi } from '../core/api/reports.api';
+import { ThemeService } from '../core/theme/theme.service';
 import { CurrencyMinorPipe } from './currency-minor.pipe';
+
+const loadCharts = () => import('../features/dashboard/dashboard-charts');
 
 export function localMonth(date = new Date()) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
@@ -15,8 +20,9 @@ export function monthBounds(month: string) {
 }
 
 @Component({
-  imports: [CurrencyMinorPipe, RouterLink, DatePipe],
+  imports: [CurrencyMinorPipe, RouterLink, DatePipe, NgxEchartsDirective],
   selector: 'app-spending',
+  providers: [provideEchartsCore({ echarts: loadCharts })],
   template: `
     <section>
       <header>
@@ -32,38 +38,24 @@ export function monthBounds(month: string) {
       } @else if (loading()) {
         <p role="status">Loading spending…</p>
       } @else if (rows().length) {
-        <div [class.compare]="rows().length > 1">
-          @if (rows().length > 1) {
-            <div class="ring">
-              <svg viewBox="0 0 100 100" aria-hidden="true">
-                @for (row of segments(); track row.categoryId) {
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="42"
-                    fill="none"
-                    stroke-width="10.5"
-                    pathLength="100"
-                    [attr.stroke]="row.tint"
-                    [attr.stroke-dasharray]="row.arc + ' 100'"
-                    [attr.stroke-dashoffset]="-row.start"
-                  />
-                }
-              </svg>
-              <div>
-                {{ range().from | date: 'MMMM' }}<b>{{ total() | currencyMinor }}</b>
-              </div>
+        @if (rows().length > 1) {
+          <div class="ring-wrap">
+            <div echarts [options]="pieOption()" class="chart" aria-hidden="true"></div>
+            <div class="ring-center">
+              @let amount = total() | currencyMinor;
+              {{ range().from | date: 'MMMM' }}
+              <b [style.--characters]="amount.length">{{ amount }}</b>
             </div>
-          }
-          <div class="cat-rows">
-            @for (row of segments(); track row.categoryId) {
-              <a routerLink="/transactions" [queryParams]="row.query">
-                <i [style.background-color]="row.tint"></i>
-                {{ row.categoryName }}
-                <b>{{ row.totalMinor | currencyMinor }}</b>
-              </a>
-            }
           </div>
+        }
+        <div class="cat-rows">
+          @for (row of segments(); track row.categoryId) {
+            <a routerLink="/transactions" [queryParams]="row.query">
+              <i [style.background-color]="row.tint"></i>
+              {{ row.categoryName }}
+              <b>{{ row.totalMinor | currencyMinor }}</b>
+            </a>
+          }
         </div>
         @if (rows().length === 1) {
           <small
@@ -117,43 +109,36 @@ export function monthBounds(month: string) {
     header span {
       font-size: 19px;
     }
-    .compare {
-      display: grid;
-      grid-template-columns: 42% minmax(0, 1fr);
-      gap: 16px;
-      align-items: center;
-      margin: 4px 0;
-    }
-    .ring {
+    .ring-wrap {
       position: relative;
-      width: min(208px, 100%);
-      margin: auto;
+      width: min(240px, 100%);
+      margin: 4px auto 12px;
     }
-    svg {
-      display: block;
+    .chart {
       width: 100%;
-      transform: rotate(-90deg);
+      height: 232px;
     }
-    .ring div {
+    .ring-center {
       position: absolute;
-      inset: 16%;
+      inset: 0;
       display: grid;
-      align-content: center;
+      place-content: center;
       text-align: center;
       font-size: 13px;
       color: var(--fd-ink-soft);
+      pointer-events: none;
     }
-    b {
+    .ring-center b {
+      /* Reserve breathing room inside the ring for long IDR amounts. */
+      font: 650 clamp(12px, calc(244px / var(--characters)), 20px) / 1.25 var(--fd-font-display);
+      color: var(--fd-ink);
+      margin-top: 3px;
+      letter-spacing: -0.035em;
+    }
+    .cat-rows b {
       font: 650 15px/1.25 var(--fd-font-display);
       margin-left: auto;
       text-align: right;
-    }
-    .ring b {
-      font-size: clamp(16px, 3.55cqi, 21px);
-      color: var(--fd-ink);
-      text-align: center;
-      margin: 3px 0 0;
-      letter-spacing: -0.035em;
     }
     .cat-rows a {
       color: inherit;
@@ -175,13 +160,6 @@ export function monthBounds(month: string) {
       section {
         padding: 16px;
       }
-      .compare {
-        grid-template-columns: 100%;
-      }
-      .ring {
-        width: 178px;
-      }
-      .ring b,
       h2 {
         font-size: 20px;
       }
@@ -212,19 +190,44 @@ export class Spending {
   );
   readonly segments = computed(() => {
     const palette = ['#397554', '#e5a02a', '#d16d4e', '#598aab', '#9984b8'];
-    let start = 0;
-    return this.rows().map((row, i) => {
-      const size = (100 * Number(row.totalMinor)) / this.total();
-      const segment = {
-        ...row,
-        start,
-        arc: size - Math.min(0.85, size * 0.1),
-        tint: row.color || palette[i % palette.length],
-        query: { ...this.query(), categoryId: row.categoryId },
-      };
-      start += size;
-      return segment;
-    });
+    return this.rows().map((row, i) => ({
+      ...row,
+      tint: row.color || palette[i % palette.length],
+      query: { ...this.query(), categoryId: row.categoryId },
+    }));
+  });
+
+  private readonly theme = inject(ThemeService);
+  private readonly currency = new CurrencyMinorPipe();
+
+  readonly pieOption = computed<EChartsCoreOption>(() => {
+    const dark = this.theme.theme() === 'dark';
+    const surface = dark ? '#1b271e' : '#fffdf6';
+    const ink = dark ? '#e9e6d8' : '#192e23';
+    return {
+      tooltip: {
+        trigger: 'item',
+        confine: true,
+        backgroundColor: ink,
+        borderWidth: 0,
+        textStyle: { color: surface, fontFamily: 'Instrument Sans, sans-serif' },
+        valueFormatter: (value: unknown) => this.currency.transform(Number(value)),
+      },
+      series: [
+        {
+          type: 'pie',
+          radius: ['62%', '88%'],
+          center: ['50%', '50%'],
+          itemStyle: { borderRadius: 4, borderColor: surface, borderWidth: 2 },
+          label: { show: false },
+          data: this.segments().map((row) => ({
+            name: row.categoryName,
+            value: Number(row.totalMinor),
+            itemStyle: { color: row.tint },
+          })),
+        },
+      ],
+    };
   });
 
   constructor() {

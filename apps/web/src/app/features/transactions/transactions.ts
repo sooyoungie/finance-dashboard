@@ -213,7 +213,16 @@ import { FirstHint } from '../../shared/first-hint';
             <button type="button" [attr.aria-pressed]="!filters.type && !filters.categoryId && !filters.accountId && !filters.q && !filters.from && !filters.to" (click)="showAll()">All</button>
             <button type="button" [attr.aria-pressed]="filters.type === 'expense' && !filters.categoryId" (click)="filterExpense('')">Expenses</button>
             @for (item of expenseChoices(); track item.id) {
-              <button type="button" [attr.aria-pressed]="filters.categoryId === item.id" (click)="filterExpense(item.id)">{{ item.name }}</button>
+              <button class="category-pill" type="button" [attr.aria-pressed]="filters.categoryId === item.id" (click)="filterExpense(item.id)">{{ item.name }}</button>
+            }
+            @if (expenseChoices().length) {
+              <select class="category-picker" aria-label="Expense category"
+                      [ngModel]="filters.categoryId" (ngModelChange)="filterExpense($event)">
+                <option value="" disabled>Category</option>
+                @for (item of expenseChoices(); track item.id) {
+                  <option [value]="item.id">{{ item.name }}</option>
+                }
+              </select>
             }
           </div>
           <details [open]="!!(filters.q || (filters.type && filters.type !== 'expense'))">
@@ -499,9 +508,50 @@ import { FirstHint } from '../../shared/first-hint';
         color: var(--fd-ink-soft);
       }
       .ledger-grid {display:grid;gap:20px;align-items:start;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr)}
-      .quick {display:flex;flex-wrap:wrap;gap:8px}
-      .quick button {background:none;color:inherit;border:1px solid var(--fd-line);min-height:44px;padding:0 14px;border-radius:25px;cursor:pointer;font:600 14px var(--fd-font-body);overflow-wrap:anywhere}
-      .quick button[aria-pressed=true] {background:color-mix(in srgb,var(--fd-good) 18%,var(--fd-surface));color:var(--mat-sys-primary)}
+      .quick {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .quick button,
+      .category-picker {
+        background: var(--fd-surface);
+        color: inherit;
+        border: 1px solid var(--fd-line);
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 25px;
+        cursor: pointer;
+        font: 600 14px var(--fd-font-body);
+        overflow-wrap: anywhere;
+      }
+      .quick button[aria-pressed=true],
+      .category-picker:has(option:checked:not(:disabled)) {
+        background: color-mix(in srgb, var(--fd-good) 18%, var(--fd-surface));
+        color: var(--mat-sys-primary);
+      }
+      .quick :focus-visible {
+        outline: 2px solid var(--fd-good);
+        outline-offset: 2px;
+      }
+      .category-picker { display: none; }
+      @media (max-width: 640px) {
+        .quick { gap: 6px; }
+        .quick .category-pill { display: none; }
+        .quick button {
+          min-width: 44px;
+          padding: 0 clamp(8px, 3vw, 14px);
+        }
+        .category-picker {
+          display: block;
+          flex: 1 1 96px;
+          min-width: 0;
+          max-width: 190px;
+          padding: 0 8px;
+          text-overflow: ellipsis;
+        }
+        .category-picker option { background: var(--fd-surface); color: var(--fd-ink); }
+      }
       summary {cursor:pointer;color:var(--fd-ink-soft);font-size:14px;min-height:44px;padding:12px 0}
       @media(max-width:1240px){.ledger-grid {grid-template-columns:100%;gap:14px}}
       .scope { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
