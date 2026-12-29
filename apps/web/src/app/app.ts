@@ -3,6 +3,7 @@ import { RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { OnboardingSync } from './core/onboarding-sync';
 import { ThemeSync } from './core/theme-sync';
+import { Analytics } from './core/analytics';
 
 @Component({
   selector: 'app-root',
@@ -130,6 +131,9 @@ export class App {
   private readonly onboardingSync = inject(OnboardingSync);
   // Same lifetime rule: applies the account theme on sign-in and restore.
   private readonly themeSync = inject(ThemeSync);
+  // Listens to the router for the whole app lifetime and loads gtag.js on the
+  // first navigation when a measurement ID is configured.
+  private readonly analytics = inject(Analytics);
 
   /**
    * The app is served from `/`, and `<base href="/">` makes a bare `#main`

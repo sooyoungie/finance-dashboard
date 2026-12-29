@@ -14,6 +14,7 @@ import { PageState } from '../../shared/page-state';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
 import { Onboarding } from '../../core/onboarding';
+import { Analytics } from '../../core/analytics';
 import { FirstHint } from '../../shared/first-hint';
 import {
   ACCOUNT_BRANDS,
@@ -683,6 +684,7 @@ export class Accounts implements OnDestroy {
   private readonly api = inject(AccountsApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  private readonly analytics = inject(Analytics);
   readonly onboarding = inject(Onboarding);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -874,6 +876,7 @@ export class Accounts implements OnDestroy {
       })
       .subscribe({
         next: () => {
+          this.analytics.event('account_create', { account_type: this.form.type });
           this.form = { name: '', type: 'bank', logoKey: '', opening: 0 };
           this.busy.set(false);
           this.formOpen.set(false);

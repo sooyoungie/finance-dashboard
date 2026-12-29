@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { Onboarding, OnboardingGoal } from '../../../core/onboarding';
+import { Analytics } from '../../../core/analytics';
 
 interface GoalOption {
   key: OnboardingGoal;
@@ -263,6 +264,7 @@ const GOALS: GoalOption[] = [
 export class Welcome {
   private readonly onboarding = inject(Onboarding);
   private readonly router = inject(Router);
+  private readonly analytics = inject(Analytics);
 
   readonly goals = GOALS;
   /** The first goal is preselected, so Start always carries a value. */
@@ -275,6 +277,7 @@ export class Welcome {
   /** Stores the choice and moves to account setup. */
   finish(): void {
     this.onboarding.completeWelcome(this.selected());
+    this.analytics.event('welcome_complete', { goal: this.selected() });
     void this.router.navigate(['/accounts'], { queryParams: { add: 1 } });
   }
 }

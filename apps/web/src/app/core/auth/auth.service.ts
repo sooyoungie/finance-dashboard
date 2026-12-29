@@ -3,6 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { Analytics } from '../analytics';
 import {
   AuthResponse,
   AuthUser,
@@ -16,6 +17,7 @@ const TOKEN_KEY = 'fd.accessToken';
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly analytics = inject(Analytics);
   private readonly base = `${environment.apiUrl}/auth`;
 
   /**
@@ -40,7 +42,10 @@ export class AuthService {
       .post<AuthResponse>(`${this.base}/login`, credentials, {
         withCredentials: true,
       })
-      .pipe(tap((res) => this.setSession(res)));
+      .pipe(
+        tap((res) => this.setSession(res)),
+        tap({ next: () => this.analytics.event('login', { method: 'password' }) }),
+      );
   }
 
   register(payload: RegisterPayload): Observable<AuthResponse> {
@@ -48,7 +53,10 @@ export class AuthService {
       .post<AuthResponse>(`${this.base}/register`, payload, {
         withCredentials: true,
       })
-      .pipe(tap((res) => this.setSession(res)));
+      .pipe(
+        tap((res) => this.setSession(res)),
+        tap({ next: () => this.analytics.event('sign_up') }),
+      );
   }
 
   /** Uses the httpOnly refresh cookie to obtain a new access token. */
@@ -80,6 +88,7 @@ export class AuthService {
   }
 
   logout(): void {
+    this.analytics.event('logout');
     this.http
       .post(`${this.base}/logout`, {}, { withCredentials: true })
       .subscribe({ complete: () => this.clearSession() });
@@ -89,6 +98,7 @@ export class AuthService {
   private setSession(res: AuthResponse): void {
     this.setToken(res.accessToken);
     this.user.set(res.user);
+    this.analytics.identify(res.user.id);
   }
 
   private setToken(token: string): void {
