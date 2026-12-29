@@ -41,6 +41,7 @@ import { TypeToggle } from '../../shared/type-toggle';
 import { Feedback } from '../../shared/feedback.service';
 import { PageActions } from '../../core/page-actions';
 import { Onboarding } from '../../core/onboarding';
+import { Analytics } from '../../core/analytics';
 import { FirstHint } from '../../shared/first-hint';
 
 @Component({
@@ -844,6 +845,7 @@ export class Transactions implements OnDestroy {
   private readonly attachmentsApi = inject(AttachmentsApi);
   private readonly feedback = inject(Feedback);
   private readonly actions = inject(PageActions);
+  private readonly analytics = inject(Analytics);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly onboarding = inject(Onboarding);
@@ -913,7 +915,14 @@ export class Transactions implements OnDestroy {
     return this.categories().filter((c) => c.type === this.form.type);
   }
 
-  filters = { q: '', type: '' as TransactionType | '', from: '', to: '' };
+  filters = {
+    q: '',
+    type: '' as TransactionType | '',
+    from: '',
+    to: '',
+    categoryId: '',
+    accountId: '',
+  };
 
   form = {
     type: 'expense' as TransactionType,
@@ -1007,10 +1016,13 @@ export class Transactions implements OnDestroy {
       type: (params.get('type') ?? '') as TransactionType | '',
       from: params.get('from') ?? '',
       to: params.get('to') ?? '',
+      categoryId: params.get('categoryId') ?? '',
+      accountId: params.get('accountId') ?? '',
     };
     const changed = page !== this.page() || next.q !== this.filters.q ||
       next.type !== this.filters.type || next.from !== this.filters.from ||
-      next.to !== this.filters.to;
+      next.to !== this.filters.to || next.categoryId !== this.filters.categoryId ||
+      next.accountId !== this.filters.accountId;
     this.filters = next;
     this.page.set(page);
     return changed;
@@ -1025,6 +1037,8 @@ export class Transactions implements OnDestroy {
         type: this.filters.type || null,
         from: this.filters.from || null,
         to: this.filters.to || null,
+        categoryId: this.filters.categoryId || null,
+        accountId: this.filters.accountId || null,
         page: this.page() > 1 ? this.page() : null,
         add: null,
       },
@@ -1081,6 +1095,8 @@ export class Transactions implements OnDestroy {
         type: this.filters.type || undefined,
         from: this.filters.from || undefined,
         to: this.filters.to || undefined,
+        categoryId: this.filters.categoryId || undefined,
+        accountId: this.filters.accountId || undefined,
       })
       .subscribe({
         next: (res) => {
@@ -1141,6 +1157,9 @@ export class Transactions implements OnDestroy {
       : this.txApi.create(payload);
     request$.subscribe({
       next: () => {
+        this.analytics.event(editingId ? 'transaction_update' : 'transaction_create', {
+          transaction_type: payload.type,
+        });
         this.busy.set(false);
         this.resetForm();
         // The reset blanks the category, and an empty select looks broken and
@@ -1379,6 +1398,8 @@ export class Transactions implements OnDestroy {
         type: this.filters.type || undefined,
         from: this.filters.from || undefined,
         to: this.filters.to || undefined,
+        categoryId: this.filters.categoryId || undefined,
+        accountId: this.filters.accountId || undefined,
       })
       .subscribe({
         next: (csv) => {

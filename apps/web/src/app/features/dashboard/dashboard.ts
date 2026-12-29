@@ -30,6 +30,12 @@ import { CurrencyMinorPipe } from '../../shared/currency-minor.pipe';
 import { PageState } from '../../shared/page-state';
 import { SetupChecklist } from '../../shared/setup-checklist';
 import { FirstHint } from '../../shared/first-hint';
+import {
+  ACCOUNT_BRANDS,
+  AccountBrand,
+  accountBrand,
+  accountInitials,
+} from '../../shared/account-brand';
 
 /**
  * ECharts is a large module (bar, line, pie plus canvas renderer). Keeping the
@@ -37,6 +43,16 @@ import { FirstHint } from '../../shared/first-hint';
  * actually about to be drawn, after the headline and hero have painted.
  */
 const loadCharts = () => import('./dashboard-charts');
+
+/** Finds the bundled brand for an account's saved logo key, if any. */
+function accountBrandByKey(key: string): AccountBrand | null {
+  return ACCOUNT_BRANDS.find((brand) => brand.key === key) ?? null;
+}
+
+/** Two-letter mark for providers the catalog does not know. */
+function initialsFor(name: string): string {
+  return accountInitials(name);
+}
 
 interface ChartPalette {
   ink: string;
@@ -101,7 +117,7 @@ const DARK_CHART: ChartPalette = {
     @if (!onboarding.state().dismissed && !broke()) {
       <fd-setup-checklist
         [accounts]="accounts()"
-        [transactions]="recent()"
+        [transactions]="recent() ?? []"
         [budgets]="budgets()"
         [goals]="goals()"
         [pending]="loading().accounts || loading().recent || loading().budgets || loading().goals"
@@ -151,18 +167,28 @@ const DARK_CHART: ChartPalette = {
             </span>
           }
           @if (!loading().accounts && !failed.accounts && accounts().length) {
-            <!-- One row per account instead of one pipe-joined sentence: at
-                 360px the single line folded onto a second line mid-name
-                 ("GoPay" then "-1.710.000"), and a name split across lines
-                 is harder to scan than a short list. -->
+            <!-- A stacked preview: the first three accounts as rows, the rest
+                 behind a link. Every account is still one row on /accounts. -->
             <div class="answer-accounts">
-              @for (account of accounts(); track account.id) {
+              @for (account of previewAccounts(); track account.id) {
                 <span class="account-line">
+                  <span class="account-mark" [style.background]="brandOf(account)?.color || 'transparent'">
+                    @if (brandOf(account); as brand) {
+                      <img [src]="brand.logo" [alt]="''" loading="lazy" />
+                    } @else {
+                      {{ accountInitials(account.name) }}
+                    }
+                  </span>
                   <span class="account-name">{{ account.name }}</span>
                   <span class="account-amount" [class.negative]="num(account.balanceMinor) < 0">
                     {{ num(account.balanceMinor) | currencyMinor }}
                   </span>
                 </span>
+              }
+              @if (hiddenAccountCount() > 0) {
+                <a class="account-more" routerLink="/accounts">
+                  {{ hiddenAccountCount() }} more account{{ hiddenAccountCount() === 1 ? '' : 's' }}
+                </a>
               }
             </div>
           }
@@ -293,23 +319,40 @@ const DARK_CHART: ChartPalette = {
 
       <mat-card>
         <mat-card-header>
-          <mat-card-title>Six month cashflow</mat-card-title>
-          <mat-card-subtitle>Where the money moved</mat-card-subtitle>
+          <mat-card-title>Bills this week</mat-card-title>
+          <mat-card-subtitle>Next 7 days</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (loading().cashflow) {
-            <div class="loading-slot slot-chart">
-              <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
+          @if (loading().subscriptions) {
+            <div class="loading-slot slot-agenda">
+              <fd-page-state kind="loading" title="Loading bills" rows="72,72,72" />
             </div>
-          } @else if (failed.cashflow) {
+          } @else if (failed.subscriptions) {
             <fd-page-state
               kind="error"
-              title="Cashflow did not load"
-              message="The report server did not answer, so no chart is drawn from missing data."
+              title="Bills did not load"
+              message="The bill server did not answer. Nothing was charged."
               (retry)="load()"
             />
+          } @else if (agenda().length) {
+            <ul class="agenda">
+              @for (s of agenda(); track s.id) {
+                <li>
+                  <span class="agenda-date">
+                    {{ s.nextPaymentOn | date: 'd MMM' }}
+                    <small>{{ s.daysUntil === 0 ? 'today' : 'in ' + s.daysUntil + 'd' }}</small>
+                  </span>
+                  <div class="agenda-main">
+                    <strong>{{ s.name }}</strong>
+                    <small>{{ s.accountName || 'No account yet' }}</small>
+                  </div>
+                  <b>{{ s.amountMinor | currencyMinor: s.currency }}</b>
+                </li>
+              }
+            </ul>
+            <a class="view-all" routerLink="/subscriptions">All subscriptions</a>
           } @else {
-            <div echarts [options]="barOption()" class="chart"></div>
+            <p class="muted">No bills due in the next 7 days.</p>
           }
         </mat-card-content>
       </mat-card>
@@ -319,7 +362,7 @@ const DARK_CHART: ChartPalette = {
       <mat-card>
         <mat-card-header>
           <mat-card-title>Spending by category</mat-card-title>
-          <mat-card-subtitle>This month</mat-card-subtitle>
+          <mat-card-subtitle>This month, open a row to see its ledger</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
           @if (loading().categories) {
@@ -328,8 +371,32 @@ const DARK_CHART: ChartPalette = {
             </div>
           } @else if (failed.categories) {
             <fd-page-state kind="error" title="Spending did not load" (retry)="load()" />
-          } @else if (categoryTotals().length) {
+          } @else if (spendCategories().length >= 2) {
             <div echarts [options]="pieOption()" class="chart"></div>
+            <ul class="cat-rows">
+              @for (c of spendCategories(); track c.categoryId) {
+                <li>
+                  <a [routerLink]="['/transactions']" [queryParams]="{ categoryId: c.categoryId ?? '' }">
+                    <span class="dot" [style.background]="c.color || 'var(--fd-line-strong)'"></span>
+                    <strong>{{ c.categoryName }}</strong>
+                    <span class="cat-total">{{ c.totalMinor | currencyMinor }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else if (spendCategories().length) {
+            <ul class="cat-rows">
+              @for (c of spendCategories(); track c.categoryId) {
+                <li>
+                  <a [routerLink]="['/transactions']" [queryParams]="{ categoryId: c.categoryId ?? '' }">
+                    <span class="dot" [style.background]="c.color || 'var(--fd-line-strong)'"></span>
+                    <strong>{{ c.categoryName }}</strong>
+                    <span class="cat-total">{{ c.totalMinor | currencyMinor }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+            <p class="muted">The ring appears once two categories have spending.</p>
           } @else {
             <p class="muted">No expenses recorded this month.</p>
           }
@@ -419,6 +486,29 @@ const DARK_CHART: ChartPalette = {
         </mat-card-content>
       </mat-card>
     </section>
+
+    <mat-card class="wide">
+      <mat-card-header>
+        <mat-card-title>Six month cashflow</mat-card-title>
+        <mat-card-subtitle>Where the money moved</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        @if (loading().cashflow) {
+          <div class="loading-slot slot-chart">
+            <fd-page-state kind="loading" title="Loading cashflow" rows="100,88,94,76" />
+          </div>
+        } @else if (failed.cashflow) {
+          <fd-page-state
+            kind="error"
+            title="Cashflow did not load"
+            message="The report server did not answer, so no chart is drawn from missing data."
+            (retry)="load()"
+          />
+        } @else {
+          <div echarts [options]="barOption()" class="chart"></div>
+        }
+      </mat-card-content>
+    </mat-card>
 
     <mat-card>
       <mat-card-header class="recent-head">
@@ -574,6 +664,50 @@ const DARK_CHART: ChartPalette = {
         font-variant-numeric: tabular-nums;
         line-height: 1.7;
       }
+      .account-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+      }
+      .account-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        flex: none;
+        border-radius: 6px;
+        overflow: hidden;
+        color: var(--fd-on-pine);
+        font-size: 0.56rem;
+        font-weight: 700;
+      }
+      .account-mark img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .account-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .account-amount {
+        margin-left: auto;
+        font-weight: 500;
+        color: var(--fd-on-pine);
+      }
+      .account-amount.negative {
+        color: var(--fd-brick);
+      }
+      .account-more {
+        display: inline-block;
+        margin-top: 4px;
+        color: var(--fd-on-pine);
+        font-size: 0.74rem;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
       /* Bars sit in the same line boxes as the real account lines, so the
          skeleton is one line on a desktop and one bar per account on a
          phone. */
@@ -594,27 +728,6 @@ const DARK_CHART: ChartPalette = {
       }
       .account-bar:last-child {
         margin-right: 0;
-      }
-      /* A wide screen reads the split as one compact sentence, the way the
-         mock draws it. A phone switches to one account per line (rule in the
-         mobile block below). */
-      .account-line {
-        display: inline;
-        white-space: nowrap;
-      }
-      .account-line + .account-line::before {
-        content: ' | ';
-        white-space: pre;
-      }
-      .account-name {
-        min-width: 0;
-      }
-      .account-amount {
-        font-weight: 500;
-        color: var(--fd-on-pine);
-      }
-      .account-amount.negative {
-        color: var(--fd-brick);
       }
       .answer-skeleton {
         display: block;
@@ -792,13 +905,62 @@ const DARK_CHART: ChartPalette = {
       }
       .mark.warn {
         /* A tinted tile with marigold ink, as in the design mock, so marigold
-             marks the item without becoming a solid surface. In dark mode the
-             tile sits over a dark card, so the glyph itself takes marigold. */
+              marks the item without becoming a solid surface. In dark mode the
+              tile sits over a dark card, so the glyph itself takes marigold. */
         background: color-mix(in srgb, var(--fd-marigold) 26%, transparent);
         color: #6d4f0e;
       }
       :host-context(html.dark) .mark.warn {
         color: var(--fd-marigold);
+      }
+
+      /* Bills this week */
+      .agenda {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .agenda li {
+        display: grid;
+        grid-template-columns: 62px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 4px;
+        border-bottom: 1px solid var(--fd-line);
+        font-size: 0.87rem;
+      }
+      .agenda li:last-child {
+        border-bottom: 0;
+      }
+      .agenda-date {
+        display: flex;
+        flex-direction: column;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .agenda-date small {
+        font-size: 0.72rem;
+        font-weight: 400;
+        color: var(--fd-ink-soft);
+      }
+      .agenda-main {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .agenda-main small {
+        font-size: 0.75rem;
+        color: var(--fd-ink-soft);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .agenda li > b {
+        font-variant-numeric: tabular-nums;
+        font-size: 0.86rem;
+        font-weight: 600;
+        white-space: nowrap;
       }
 
       /* The older grid: charts and the recent list */
@@ -953,6 +1115,43 @@ const DARK_CHART: ChartPalette = {
         border-radius: 50%;
         flex: none;
       }
+      .cat-rows {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+      }
+      .cat-rows li {
+        border-bottom: 1px solid var(--fd-line);
+      }
+      .cat-rows li:last-child {
+        border-bottom: 0;
+      }
+      .cat-rows a {
+        display: grid;
+        grid-template-columns: 8px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 4px;
+        color: inherit;
+        font-size: 0.87rem;
+        text-decoration: none;
+      }
+      .cat-rows a:hover strong,
+      .cat-rows a:focus-visible strong {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .cat-rows strong {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .cat-total {
+        font-variant-numeric: tabular-nums;
+        font-size: 0.86rem;
+        font-weight: 600;
+      }
       .muted {
         color: var(--fd-ink-soft);
       }
@@ -1041,7 +1240,8 @@ const DARK_CHART: ChartPalette = {
         }
         .answer-right {
           border-left: 0;
-          border-top: 1px solid color-mix(in srgb, var(--fd-on-pine) 18%, transparent);
+          border-top: 1px solid
+            color-mix(in srgb, var(--fd-on-pine) 18%, transparent);
           padding: 14px 18px 18px;
         }
         .answer-value {
@@ -1050,18 +1250,8 @@ const DARK_CHART: ChartPalette = {
         .answer-accounts {
           line-height: 1.8;
         }
-        /* One account per row: a pipe-joined sentence folded mid-name at
-           360px ("GoPay" on one line, its balance on the next). Name on the
-           left, amount on the right, so the column of numbers scans down. */
         .account-line {
-          display: flex;
-          align-items: baseline;
-          justify-content: space-between;
-          gap: 12px;
           white-space: normal;
-        }
-        .account-line + .account-line::before {
-          content: none;
         }
         .chart {
           height: 210px;
@@ -1231,6 +1421,29 @@ export class Dashboard implements OnDestroy {
       .filter((s) => s.daysUntil >= 0 && s.daysUntil <= 7)
       .sort((a, b) => a.daysUntil - b.daysUntil),
   );
+
+  /** The same bills, for the agenda card. */
+  readonly agenda = this.upcomingBills;
+
+  /** First three accounts for the stacked preview; the rest live on /accounts. */
+  readonly previewAccounts = computed(() => this.accounts().slice(0, 3));
+
+  readonly hiddenAccountCount = computed(() => Math.max(0, this.accounts().length - 3));
+
+  /** Categories with spending this month, largest first, for the ring and rows. */
+  readonly spendCategories = computed(() =>
+    [...this.categoryTotals()].sort((a, b) => Number(b.totalMinor) - Number(a.totalMinor)),
+  );
+
+  brandOf(account: Account): AccountBrand | null {
+    return account.logoKey
+      ? ACCOUNT_BRANDS.find((b) => b.key === account.logoKey) ?? accountBrand(account.name)
+      : accountBrand(account.name);
+  }
+
+  accountInitials(name: string): string {
+    return accountInitials(name);
+  }
 
   /** The month-over-month sentence under the page title. */
   readonly headline = computed(() => {
@@ -1486,8 +1699,12 @@ export class Dashboard implements OnDestroy {
    */
   load(): void {
     const today = new Date();
-    const from = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
-    const to = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().slice(0, 10);
+    // Local calendar dates, not UTC: toISOString() on a local midnight shifts
+    // back a day east of UTC, so a 31st could fall outside its own month.
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const from = localDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    const to = localDate(new Date(today.getFullYear(), today.getMonth() + 1, 0));
     const range = { from, to };
 
     this.booting.set(true);

@@ -7,6 +7,52 @@ import { Dashboard } from './dashboard';
 
 const SUMMARY = { incomeMinor: 0, expenseMinor: 0, netMinor: 0 };
 
+// ngx-echarts measures its container on init; jsdom ships no ResizeObserver.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  class ResizeObserverStub {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = ResizeObserverStub;
+}
+
+const ACCOUNT = {
+  id: 'a1',
+  name: 'GoPay',
+  balanceMinor: 150000,
+  currency: 'IDR',
+  logoKey: null,
+};
+
+const SUBSCRIPTION = {
+  id: 's1',
+  name: 'Netflix',
+  amountMinor: 186000,
+  currency: 'IDR',
+  accountId: 'a1',
+  accountName: 'GoPay',
+  categoryId: 'c1',
+  categoryName: 'Entertainment',
+  frequency: 'monthly',
+  interval: 1,
+  nextPaymentOn: new Date().toISOString().slice(0, 10),
+  reminderDays: 3,
+  isActive: true,
+  notes: null,
+  daysUntil: 0,
+  overdue: false,
+  dueSoon: true,
+  monthlyEquivalentMinor: 186000,
+};
+
+const CATEGORY_TOTAL = {
+  categoryId: 'c1',
+  categoryName: 'Entertainment',
+  color: '#7c5cff',
+  totalMinor: 186000,
+};
+
 function setup() {
   TestBed.configureTestingModule({
     providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -24,17 +70,44 @@ function setup() {
         r.flush(SUMMARY);
       } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/insights')) {
         r.flush({ monthOverMonth: { expenseChangePct: null, incomeChangePct: null } });
+      } else if ((r.request as HttpRequest<unknown>).url.includes('/reports/by-category')) {
+        r.flush([CATEGORY_TOTAL]);
       } else {
         r.flush([]);
       }
     });
+    fixture.detectChanges();
   };
-  return { fixture, http, component, flushAll };
+  return {
+    fixture,
+    http,
+    component,
+    flushAll,
+    el: fixture.nativeElement as HTMLElement,
+  };
 }
 
 describe('Dashboard', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('requests the local calendar month, so a month-end stays inside its month', () => {
+    const { http, flushAll } = setup();
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const lastDay = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(last.getDate())}`;
+    const ranges = http
+      .match((r) => r.url.includes('/reports/summary'))
+      .map((r) => r.request.urlWithParams);
+    // The load issues one summary request; flushAll clears the rest.
+    flushAll();
+    expect(ranges.length).toBe(1);
+    expect(ranges[0]).toContain(`from=${first}`);
+    expect(ranges[0]).toContain(`to=${lastDay}`);
+    expect(ranges[0]).not.toMatch(/to=\d{4}-\d{2}-01/);
   });
 
   it('keeps one loading flag per request and clears only that flag', () => {
@@ -65,5 +138,65 @@ describe('Dashboard', () => {
     flushAll('/budgets');
     expect(component.failed.budgets).toBe(true);
     expect(component.attentionSubtitle()).toBe('Could not check everything');
+  });
+
+  it('previews the first three accounts and links the rest to /accounts', () => {
+    const { component, http, flushAll, el } = setup();
+    http
+      .match((r) => r.url.includes('/accounts'))
+      .forEach((r) =>
+        r.flush([ACCOUNT, { ...ACCOUNT, id: 'a2' }, { ...ACCOUNT, id: 'a3' }, { ...ACCOUNT, id: 'a4' }]),
+      );
+    flushAll();
+    expect(component.previewAccounts().length).toBe(3);
+    expect(component.hiddenAccountCount()).toBe(1);
+    const more = el.querySelector('a.account-more');
+    expect(more?.getAttribute('href')).toContain('/accounts');
+    expect(more?.textContent).toContain('1 more account');
+  });
+
+  it('shows every account in the preview when there are three or fewer', () => {
+    const { component, http, flushAll } = setup();
+    http
+      .match((r) => r.url.includes('/accounts'))
+      .forEach((r) => r.flush([ACCOUNT, { ...ACCOUNT, id: 'a2' }]));
+    flushAll();
+    expect(component.previewAccounts().length).toBe(2);
+    expect(component.hiddenAccountCount()).toBe(0);
+  });
+
+  it('lists only subscriptions due in the next 7 days, soonest first', () => {
+    const { component, http, flushAll } = setup();
+    http.match((r) => r.url.includes('/subscriptions')).forEach((r) =>
+      r.flush([
+        { ...SUBSCRIPTION, id: 's2', name: 'Later', daysUntil: 7 },
+        SUBSCRIPTION,
+        { ...SUBSCRIPTION, id: 's3', name: 'Past', daysUntil: -2 },
+        { ...SUBSCRIPTION, id: 's4', name: 'Far', daysUntil: 9 },
+      ]),
+    );
+    flushAll();
+    expect(component.agenda().map((s: { id: string }) => s.id)).toEqual(['s1', 's2']);
+  });
+
+  it('keeps the category ring hidden until two categories have spending', () => {
+    const { component, http, flushAll, el } = setup();
+    http.match((r) => r.url.includes('/reports/by-category')).forEach((r) => r.flush([CATEGORY_TOTAL]));
+    flushAll();
+    expect(component.spendCategories().length).toBe(1);
+    expect(el.querySelector('div.echarts')).toBeNull();
+    expect(el.textContent).toContain('The ring appears once two categories have spending.');
+  });
+
+  it('links a category row to the ledger filtered by that category', () => {
+    const { el, http, flushAll } = setup();
+    http.match((r) => r.url.includes('/reports/by-category')).forEach((r) =>
+      r.flush([CATEGORY_TOTAL, { ...CATEGORY_TOTAL, categoryId: 'c2', categoryName: 'Food' }]),
+    );
+    flushAll();
+    const rows = el.querySelectorAll('.cat-rows a');
+    expect(rows.length).toBe(2);
+    expect(rows[0]?.getAttribute('href')).toContain('/transactions');
+    expect(rows[0]?.getAttribute('href')).toContain('categoryId=c1');
   });
 });
