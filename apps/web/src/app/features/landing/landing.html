@@ -1,0 +1,256 @@
+<header>
+  <nav aria-label="Main">
+    <a
+      routerLink="/"
+      fragment="top"
+      queryParamsHandling="preserve"
+      (click)="selectSection('top')"
+      class="brand"
+      aria-label="Fincodi home"
+      ><img class="logo" alt="Fincodi" src="/brand/wordmark-reverse.svg"
+    /></a>
+    <div class="links" id="links" [class.open]="menuOpen()" (keydown)="onLinksKeydown($event)">
+      <a
+        routerLink="/"
+        fragment="example"
+        queryParamsHandling="preserve"
+        (click)="selectSection('example')"
+        >How it works</a
+      ><a
+        routerLink="/"
+        fragment="features"
+        queryParamsHandling="preserve"
+        (click)="selectSection('features')"
+        >Features</a
+      ><a
+        routerLink="/"
+        fragment="faq"
+        queryParamsHandling="preserve"
+        (click)="selectSection('faq')"
+        >FAQ</a
+      >
+    </div>
+    <div class="rightnav">
+      <a class="login" routerLink="/login">Log in</a
+      ><a class="cta" routerLink="/register"
+        >Get started
+        <svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 12h16m-7-7 7 7-7 7" /></svg></a
+      ><button
+        #menuBtn
+        class="menu"
+        type="button"
+        aria-label="Menu"
+        [attr.aria-expanded]="menuOpen()"
+        aria-controls="links"
+        (click)="toggleMenu($event)"
+        (keydown.tab)="enterMenu($event)"
+      >
+        <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></svg>
+      </button>
+    </div>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+  <section id="top" tabindex="-1" class="hero">
+    <h1>
+      See where every<br /><img class="coin" src="/brand/landing/coin.svg" alt="" /> rupiah
+      goes<span>.</span>
+    </h1>
+    <p>
+      Track spending, plan budgets, and keep up with bills across your bank accounts, e‑wallets, and
+      cash.
+    </p>
+    <a class="cta" routerLink="/register"
+      >Get started with Fincodi
+      <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg
+    ></a>
+    <app-phone-preview />
+  </section>
+  <section id="example" tabindex="-1" class="split wrap">
+    <div class="intro">
+      <h2>What’s left<br />after lunch<span>?</span></h2>
+      <p>
+        Say you spend Rp 35.000 on nasi goreng. Log it once to see what’s left in GoPay and in this
+        month’s food budget.
+      </p>
+      <button type="button" class="cta" id="add" (click)="toggleLunch()">
+        @if (lunchLogged()) {
+          <svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M8 3 3 8l5 5M3 8h11a6 6 0 1 1 0 12H9" />
+          </svg>
+          Undo sample lunch
+        } @else {
+          <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+          Log sample lunch
+        }
+      </button>
+    </div>
+    <app-receipt [logged]="lunchLogged()" />
+  </section>
+  <section id="features" tabindex="-1" class="wrap">
+    <h2>Your month in Fincodi<span>.</span></h2>
+    <div class="split">
+      <div class="topics" aria-label="Features">
+        <details #topic0 open (toggle)="onTopicToggle($event, 0)">
+          <summary>
+            One balance across accounts<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+          </summary>
+          <p>
+            Add your bank accounts, e‑wallets, and cash. See the total at a glance, then check
+            what’s in each account.
+          </p>
+        </details>
+        <details #topic1 (toggle)="onTopicToggle($event, 1)">
+          <summary>
+            Spending by category<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+          </summary>
+          <p>
+            Pick a category to see the purchases behind the total. Filter your ledger by date or
+            export the entries as a CSV.
+          </p>
+        </details>
+        <details #topic2 (toggle)="onTopicToggle($event, 2)">
+          <summary>
+            Bills due this week<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+          </summary>
+          <p>
+            Set up recurring payments and see the next seven days in Overview. Mark each bill paid
+            as you go.
+          </p>
+        </details>
+      </div>
+      <div class="visual" aria-hidden="true">
+        <div class="sample" [hidden]="activeFeature() !== 0">
+          <div class="label">Accounts <small>3 accounts</small></div>
+          <div class="stack">
+            <div>Cash<b>Rp 480.000</b></div>
+            <div>GoPay<b>Rp 1.000.000</b></div>
+            <div>BCA<b>Rp 11.000.000</b></div>
+          </div>
+          <div class="row">Total balance<b>Rp 12.480.000</b></div>
+        </div>
+        <div class="sample" [hidden]="activeFeature() !== 1">
+          <div class="label">Food <small>December</small></div>
+          <div class="row">Groceries<b>−Rp 500.000</b></div>
+          <div class="row">Dinner<b>−Rp 200.000</b></div>
+          <div class="row">Coffee<b>−Rp 50.000</b></div>
+          <div class="row">Total spent<b>Rp 750.000</b></div>
+        </div>
+        <div class="sample" [hidden]="activeFeature() !== 2">
+          <div class="label">Next 7 days<small>19–25 Dec</small></div>
+          <div class="bill">
+            <i class="blue"
+              ><svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M2 8Q12 0 22 8M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1" /></svg
+            ></i>
+            <div>Internet<small>21 Dec</small></div>
+            <b>Rp 350.000</b>
+          </div>
+          <div class="bill">
+            <i class="yellow"
+              ><svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M9 17V5l12-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0m12-2a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0"
+                /></svg
+            ></i>
+            <div>Music<small>23 Dec</small></div>
+            <b>Rp 55.000</b>
+          </div>
+          <div class="bill">
+            <i class="mint"
+              ><svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M13 2 4 14h7l-1 8 10-12h-7z" /></svg
+            ></i>
+            <div>Electricity<small>25 Dec</small></div>
+            <b>Rp 450.000</b>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="faq" tabindex="-1" class="wrap">
+    <h2>Questions<span>?</span></h2>
+    <div>
+      <details>
+        <summary>
+          Do I need to connect my bank?<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M5 12h14M12 5v14" />
+          </svg>
+        </summary>
+        <p>
+          No. Enter a starting balance for each account, then log income, purchases, and transfers
+          yourself.
+        </p>
+      </details>
+      <details>
+        <summary>
+          How do I record an e‑wallet top‑up?<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M5 12h14M12 5v14" />
+          </svg>
+        </summary>
+        <p>
+          Add your e‑wallet and bank as separate accounts. Record a transfer from the bank to the
+          wallet so the top‑up stays out of your spending total.
+        </p>
+      </details>
+      <details>
+        <summary>
+          Can I use Fincodi on my phone?<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M5 12h14M12 5v14" />
+          </svg>
+        </summary>
+        <p>
+          Yes. Open Fincodi in your phone’s browser and sign in. You can also use it on your
+          computer.
+        </p>
+      </details>
+      <details>
+        <summary>
+          Can I export my transactions?<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M5 12h14M12 5v14" />
+          </svg>
+        </summary>
+        <p>
+          Yes. Filter your transactions in the ledger, then export the matching entries as a CSV
+          file.
+        </p>
+      </details>
+    </div>
+  </section>
+  <section class="end">
+    <h2>Start with the money<br />in your wallet<span>.</span></h2>
+    <a class="cta" routerLink="/register"
+      >Create an account
+      <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg
+    ></a>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <a
+      class="brand"
+      routerLink="/"
+      fragment="top"
+      queryParamsHandling="preserve"
+      (click)="selectSection('top')"
+      aria-label="Fincodi home"
+      ><img class="logo" alt="Fincodi" src="/brand/wordmark-reverse.svg" /></a
+    ><span>A calmer ledger.</span><a class="login" routerLink="/login">Log in</a
+    ><a
+      class="toTop"
+      routerLink="/"
+      fragment="top"
+      queryParamsHandling="preserve"
+      (click)="selectSection('top')"
+      aria-label="Back to top"
+      ><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></svg
+    ></a>
+  </div>
+</footer>

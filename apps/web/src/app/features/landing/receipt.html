@@ -1,0 +1,24 @@
+<div class="receipt-bg">
+  <div class="receipt">
+    <div class="row">
+      <b>Warung Sari</b
+      ><svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M4 3v6q0 3 4 3t4-3V3M8 3v18M20 21V3q-4 2-4 10h4" />
+      </svg>
+    </div>
+    <div class="row light"><span>18 Dec · 12.30</span>GoPay</div>
+    <div class="row item">1 × Nasi goreng <strong>−Rp 35.000</strong></div>
+    <div class="results" aria-live="polite" aria-atomic="true">
+      <div class="row">
+        GoPay balance<b id="wallet">{{ walletText() }}</b>
+      </div>
+      <div class="row">
+        Food budget left<b id="food">{{ foodText() }}</b>
+      </div>
+      <div class="meter yellow">
+        <em id="progress" [style.transform]="'scaleX(' + progress() + ')'"></em>
+      </div>
+      <div id="status">{{ lunchLogged() ? 'Sample · Lunch logged' : 'Sample · Before lunch' }}</div>
+    </div>
+  </div>
+</div>

@@ -4,7 +4,7 @@ import {
 } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
-import { AuthService } from './auth.service';
+import { AuthService, SESSION_CHECK } from './auth.service';
 
 const AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
 
@@ -24,7 +24,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     : req;
 
   const isAuthCall = AUTH_PATHS.some((path) => req.url.includes(path));
-  const isRetry = req.headers.has('X-FD-Retry');
+  const isRetry = req.headers.has('X-FD-Retry') || req.context.get(SESSION_CHECK);
 
   return next(authReq).pipe(
     catchError((error: HttpErrorResponse) => {
@@ -47,8 +47,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             refreshError?.status === 401 || refreshError?.status === 403;
           if (sessionGone) {
             auth.clearSession();
+            return throwError(() => error);
           }
-          return throwError(() => error);
+          // A 5xx or network failure during refresh is the real problem:
+          // surface it instead of the original 401, so the caller can tell an
+          // outage apart from a signed-out session.
+          return throwError(() => refreshError);
         }),
       );
     }),

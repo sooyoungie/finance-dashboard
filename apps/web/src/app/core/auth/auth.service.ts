@@ -1,17 +1,37 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, shareReplay, tap } from 'rxjs';
+import {
+  catchError,
+  defer,
+  finalize,
+  map,
+  Observable,
+  of,
+  shareReplay,
+  switchMap,
+  tap,
+  throwError,
+  timeout,
+} from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Analytics } from '../analytics';
-import {
-  AuthResponse,
-  AuthUser,
-  Credentials,
-  RegisterPayload,
-} from './auth.models';
+import { AuthResponse, AuthUser, Credentials, RegisterPayload } from './auth.models';
 
+// Bound the entire restore, including a possible refresh and second profile call.
+const RESTORE_TIMEOUT_MS = 4_000;
 const TOKEN_KEY = 'fd.accessToken';
+
+/**
+ * Marks a request made only to check the session. The interceptor still
+ * attaches the bearer token, but leaves refresh and redirects to the session
+ * check itself, so it owns the single retry and sees the real final error.
+ */
+export const SESSION_CHECK = new HttpContextToken<boolean>(() => false);
+
+/** Outcome of one session check. */
+export type SessionOutcome =
+  { kind: 'in'; user?: AuthUser } | { kind: 'guest' } | { kind: 'offline' };
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -30,12 +50,65 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.user() !== null);
   /** True while the app is trying to restore a session on boot. */
   readonly restoring = signal(false);
-  // `/me` could not be reached (offline or 5xx). Not a logout, and not a
-  // reason to mount a shell with no user: the app root offers a retry.
-  readonly restoreFailed = signal(false);
+  /** The attempted destination, even when the router cancelled before NavigationEnd. */
+  readonly failedRestoreUrl = signal<string | null>(null);
+  readonly restoreFailed = computed(() => this.failedRestoreUrl() !== null);
 
   /** One in-flight refresh, shared, so concurrent 401s rotate the token once. */
   private refresh$: Observable<{ accessToken: string }> | null = null;
+
+  /** One in-flight session check, shared by the root matcher and guards. */
+  private check$: Observable<SessionOutcome> | null = null;
+
+  /**
+   * Checks for a live session once, without assuming the server is reachable.
+   * - `in`: this tab already has the user in memory.
+   * - `guest`: the server answered and there is no session (401/403 on the
+   *   refresh or on the profile).
+   * - `offline`: the server did not answer properly (network, timeout, 5xx,
+   *   429). The token, if any, is kept: this is not a logout.
+   * The result is never cached across navigations.
+   */
+  checkSession(): Observable<SessionOutcome> {
+    if (this.user()) {
+      return of({ kind: 'in' });
+    }
+    if (!this.check$) {
+      this.check$ = defer(() => {
+        const refreshProfile = () => this.refresh().pipe(switchMap(() => this.meForCheck()));
+        if (!this.accessToken()) return refreshProfile();
+        return this.meForCheck().pipe(
+          catchError((error) =>
+            error?.status === 401 ? refreshProfile() : throwError(() => error),
+          ),
+        );
+      }).pipe(
+        timeout({ first: RESTORE_TIMEOUT_MS }),
+        map((user): SessionOutcome => ({ kind: 'in', user })),
+        catchError((error): Observable<SessionOutcome> => {
+          if (error?.status === 401 || error?.status === 403) {
+            this.forget();
+            return of({ kind: 'guest' });
+          }
+          return of({ kind: 'offline' });
+        }),
+        finalize(() => {
+          this.check$ = null;
+        }),
+        shareReplay({ bufferSize: 1, refCount: true }),
+      );
+    }
+    return this.check$;
+  }
+
+  /** Clears this tab's session without navigating anywhere. */
+  forget(): void {
+    this.accessToken.set(null);
+    this.user.set(null);
+    this.refresh$ = null;
+    this.failedRestoreUrl.set(null);
+    writeToken(null);
+  }
 
   login(credentials: Credentials): Observable<AuthResponse> {
     return this.http
@@ -63,11 +136,7 @@ export class AuthService {
   refresh(): Observable<{ accessToken: string }> {
     if (!this.refresh$) {
       this.refresh$ = this.http
-        .post<{ accessToken: string }>(
-          `${this.base}/refresh`,
-          {},
-          { withCredentials: true },
-        )
+        .post<{ accessToken: string }>(`${this.base}/refresh`, {}, { withCredentials: true })
         .pipe(
           tap((res) => this.setToken(res.accessToken)),
           tap({
@@ -75,15 +144,26 @@ export class AuthService {
               this.refresh$ = null;
             },
           }),
-          shareReplay({ bufferSize: 1, refCount: false }),
+          shareReplay({ bufferSize: 1, refCount: true }),
         );
     }
     return this.refresh$;
   }
 
   me(): Observable<AuthUser> {
+    return this.http.get<AuthUser>(`${this.base}/me`).pipe(tap((user) => this.user.set(user)));
+  }
+
+  /**
+   * Session-restoration profile call: bearer attached, but the interceptor
+   * does not refresh or redirect on 401. The session check handles that once,
+   * and a 503 from refresh must stay a 503 instead of surfacing as the 401.
+   */
+  private meForCheck(): Observable<AuthUser> {
     return this.http
-      .get<AuthUser>(`${this.base}/me`)
+      .get<AuthUser>(`${this.base}/me`, {
+        context: new HttpContext().set(SESSION_CHECK, true),
+      })
       .pipe(tap((user) => this.user.set(user)));
   }
 
@@ -107,11 +187,7 @@ export class AuthService {
   }
 
   clearSession(): void {
-    this.accessToken.set(null);
-    this.user.set(null);
-    this.refresh$ = null;
-    this.restoreFailed.set(false);
-    writeToken(null);
+    this.forget();
     void this.router.navigate(['/login']);
   }
 }

@@ -1,23 +1,27 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth/auth.guard';
+import { authGuard, guestGuard, landingCanMatch } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   {
     path: 'login',
     canActivate: [guestGuard],
-    loadComponent: () =>
-      import('./features/auth/login/login').then((m) => m.Login),
+    loadComponent: () => import('./features/auth/login/login').then((m) => m.Login),
   },
   {
     path: 'register',
     canActivate: [guestGuard],
-    loadComponent: () =>
-      import('./features/auth/register/register').then((m) => m.Register),
+    loadComponent: () => import('./features/auth/register/register').then((m) => m.Register),
   },
   {
     path: 'welcome',
-    loadComponent: () =>
-      import('./features/auth/welcome/welcome').then((m) => m.Welcome),
+    loadComponent: () => import('./features/auth/welcome/welcome').then((m) => m.Welcome),
+  },
+  {
+    // Guests and visitors without a reachable API can use the public page.
+    path: '',
+    pathMatch: 'full',
+    canMatch: [landingCanMatch],
+    loadComponent: () => import('./features/landing/landing').then((m) => m.Landing),
   },
   {
     path: '',
@@ -26,8 +30,7 @@ export const routes: Routes = [
     children: [
       {
         path: '',
-        loadComponent: () =>
-          import('./features/dashboard/dashboard').then((m) => m.Dashboard),
+        loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {
         path: 'transactions',
@@ -36,18 +39,15 @@ export const routes: Routes = [
       },
       {
         path: 'accounts',
-        loadComponent: () =>
-          import('./features/accounts/accounts').then((m) => m.Accounts),
+        loadComponent: () => import('./features/accounts/accounts').then((m) => m.Accounts),
       },
       {
         path: 'budgets',
-        loadComponent: () =>
-          import('./features/budgets/budgets').then((m) => m.Budgets),
+        loadComponent: () => import('./features/budgets/budgets').then((m) => m.Budgets),
       },
       {
         path: 'recurring',
-        loadComponent: () =>
-          import('./features/recurring/recurring').then((m) => m.Recurring),
+        loadComponent: () => import('./features/recurring/recurring').then((m) => m.Recurring),
       },
       {
         path: 'investments',
@@ -65,13 +65,11 @@ export const routes: Routes = [
       },
       {
         path: 'currencies',
-        loadComponent: () =>
-          import('./features/currencies/currencies').then((m) => m.Currencies),
+        loadComponent: () => import('./features/currencies/currencies').then((m) => m.Currencies),
       },
       {
         path: 'settings',
-        loadComponent: () =>
-          import('./features/settings/settings').then((m) => m.Settings),
+        loadComponent: () => import('./features/settings/settings').then((m) => m.Settings),
       },
     ],
   },

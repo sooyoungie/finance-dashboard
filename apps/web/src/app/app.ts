@@ -1,13 +1,15 @@
 import { Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { NavigationStart, Router, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from './core/auth/auth.service';
 import { OnboardingSync } from './core/onboarding-sync';
 import { ThemeSync } from './core/theme-sync';
 import { Analytics } from './core/analytics';
+import { BootScreen } from './shared/boot-screen';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, BootScreen],
   template: `
     <a class="skip-link" href="#main" (click)="skipToMain($event)">Skip to content</a>
     <router-outlet />
@@ -15,117 +17,103 @@ import { Analytics } from './core/analytics';
     <!-- Shown only while the guard is restoring a session on a hard reload, so
          the user sees a calm "coming back" screen instead of a white flash. -->
     @if (auth.restoring()) {
-      <div class="boot" role="status" aria-live="polite">
-        <div class="boot-card">
-          <img
-            class="boot-mark"
-            src="brand/app-icon.svg"
-            alt=""
-            width="40"
-            height="40"
-          />
-          <strong>Fincodi</strong>
-          <span class="boot-note">Restoring your session…</span>
-          <span class="boot-bar" aria-hidden="true"></span>
+      <app-boot-screen kind="checking" />
+    } @else if (auth.failedRestoreUrl(); as failedUrl) {
+      @if (failedUrl === '/') {
+        <div class="offline-bar" role="status">
+          <span>Could not reach Fincodi. You can still browse this page.</span>
+          <button type="button" class="offline-retry" (click)="retry()">Try again</button>
+          <button
+            type="button"
+            class="offline-dismiss"
+            aria-label="Dismiss"
+            (click)="auth.failedRestoreUrl.set(null)"
+          >
+            ×
+          </button>
         </div>
-      </div>
-    }
-
-    <!-- The session could not be checked: offline, or the server did not
-         answer. Blocking the screen is the honest choice: entering with no
-         user shows an empty account and a wall of failed requests. -->
-    @if (auth.restoreFailed()) {
-      <div class="boot" role="alert">
-        <div class="boot-card">
-          <img
-            class="boot-mark"
-            src="brand/app-icon.svg"
-            alt=""
-            width="40"
-            height="40"
-          />
-          <strong>Can't reach Fincodi</strong>
-          <span class="boot-note">Your session could not be checked. Your data has not changed.</span>
-          <button type="button" class="boot-retry" (click)="retry()">Try again</button>
-        </div>
-      </div>
+      } @else {
+        <app-boot-screen kind="offline" (retry)="retryProtected(failedUrl)" />
+      }
     }
   `,
-  styles: [
-    `
-      .boot {
-        position: fixed;
-        inset: 0;
-        z-index: 900;
-        display: grid;
-        place-items: center;
-        background: var(--fd-bg);
+  styles: `
+    .offline-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: max-content;
+      box-sizing: border-box;
+      max-width: calc(100vw - 24px);
+      padding: 10px 14px;
+      border-radius: 24px;
+      background: var(--fd-pine, #17382a);
+      color: #f4f0e3;
+      font-size: 0.85rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    @media (max-width: 540px) {
+      .offline-bar {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 4px;
+        bottom: max(12px, env(safe-area-inset-bottom));
       }
-      .boot-card {
-        display: grid;
-        justify-items: center;
-        gap: 6px;
-        text-align: center;
+      .offline-bar span {
+        flex-basis: 100%;
       }
-      .boot-mark {
-        display: block;
-        width: 40px;
-        height: 40px;
-        margin-bottom: 6px;
-      }
-      .boot-card strong {
-        font-size: 1.1rem;
-        letter-spacing: 0.01em;
-        color: var(--fd-ink);
-      }
-      .boot-note {
-        font-size: 0.82rem;
-        color: var(--fd-ink-soft);
-      }
-      .boot-retry {
-        margin-top: 16px;
-        padding: 9px 18px;
-        border: 1px solid var(--fd-line-strong);
-        border-radius: 10px;
-        background: var(--fd-surface);
-        color: var(--fd-ink);
-        font: inherit;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .boot-bar {
-        display: block;
-        width: 132px;
-        height: 4px;
-        margin-top: 14px;
-        border-radius: 999px;
-        background: linear-gradient(
-          90deg,
-          var(--fd-surface-3) 0%,
-          var(--fd-marigold) 50%,
-          var(--fd-surface-3) 100%
-        );
-        background-size: 200% 100%;
-        animation: fd-boot 1.3s ease-in-out infinite;
-      }
-      @keyframes fd-boot {
-        0% {
-          background-position: 100% 0;
-        }
-        100% {
-          background-position: -100% 0;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .boot-bar {
-          animation: none;
-        }
-      }
-    `,
-  ],
+    }
+    .offline-bar span {
+      overflow-wrap: anywhere;
+    }
+    .offline-retry {
+      flex: none;
+      min-height: 44px;
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 999px;
+      background: #f4bc52;
+      color: #122d20;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .offline-dismiss {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      font-size: 1.05rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+  `,
 })
 export class App {
   readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  constructor() {
+    // A previous failure must not cover login, signup or another successful page.
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (!(event instanceof NavigationStart)) return;
+      if (this.auth.failedRestoreUrl() === '/' && event.url.split(/[?#]/)[0] === '/') return;
+      this.auth.failedRestoreUrl.set(null);
+    });
+  }
+
+  retryProtected(url: string): void {
+    void this.router.navigateByUrl(url, { replaceUrl: true });
+  }
+
   // Instantiated here so the sync lives as long as the app itself: it pulls
   // on session restore and pushes every onboarding change, with no UI.
   private readonly onboardingSync = inject(OnboardingSync);

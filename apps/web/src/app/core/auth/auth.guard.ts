@@ -1,47 +1,30 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
+import { finalize, map, tap } from 'rxjs';
 import { AuthService } from './auth.service';
 
-/**
- * Restores the session on a hard reload. The access token survives in
- * sessionStorage inside the tab, so a reload with a valid token only needs
- * `/me`; otherwise the httpOnly refresh cookie is exchanged for a new token.
- * Only a real 401/403 sends the user to the login screen.
- */
-export const authGuard: CanActivateFn = () => {
+/** Cancellation also ends the loading state, even if no HTTP response arrives. */
+function restore(auth: AuthService, url: string) {
+  auth.failedRestoreUrl.set(null);
+  auth.restoring.set(true);
+  return auth.checkSession().pipe(
+    tap((outcome) => {
+      if (outcome.kind === 'offline') auth.failedRestoreUrl.set(url);
+    }),
+    finalize(() => auth.restoring.set(false)),
+  );
+}
+
+/** A failed check never grants access to the private shell. */
+export const authGuard: CanActivateFn = (_, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
+  if (auth.user()) return true;
 
-  if (auth.isAuthenticated()) {
-    return true;
-  }
-
-  auth.restoring.set(true);
-
-  const restore$ = auth.accessToken()
-    ? auth.me()
-    : auth.refresh().pipe(switchMap(() => auth.me()));
-
-  return restore$.pipe(
-    map(() => {
-      auth.restoring.set(false);
-      auth.restoreFailed.set(false);
-      return true;
-    }),
-    catchError((error) => {
-      auth.restoring.set(false);
-      const status = (error as { status?: number })?.status;
-      if (status === 401 || status === 403) {
-        auth.clearSession();
-        return of(router.createUrlTree(['/login']));
-      }
-      // Network trouble or a server error is not a "you are logged out", but
-      // it is not a green light either: mounting the shell with no user shows
-      // an empty "You" and eight silent 401s. Block the route and let the app
-      // root explain it with a retry.
-      auth.restoreFailed.set(true);
-      return of(false);
+  return restore(auth, state.url).pipe(
+    map((outcome) => {
+      if (outcome.kind === 'guest') return router.createUrlTree(['/login']);
+      return outcome.kind === 'in';
     }),
   );
 };
@@ -51,4 +34,13 @@ export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   return auth.isAuthenticated() ? router.createUrlTree(['/']) : true;
+};
+
+/** Only a verified user skips the public page and falls through to Overview. */
+export const landingCanMatch: CanMatchFn = (route) => {
+  const auth = inject(AuthService);
+  if (auth.user()) return false;
+  // Section links must work without probing a failed API again.
+  if (inject(Router).routerState.snapshot.root.firstChild?.routeConfig === route) return true;
+  return restore(auth, '/').pipe(map((outcome) => outcome.kind !== 'in'));
 };
